@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "catalog": "CarlosCaravanTsz/fleet-assets",
+  "assets": [
+    {
+      "type": "skill",
+      "id": "5e048503-8c28-406a-a298-613311ebc433",
+      "name": "software-factory",
+      "version": "1.0.0",
+      "path": "skills/engineering/carloscaravantsz/software-factory/1.0.0",
+      "digest": "sha256:d41268f7eb4d52ef349f87044f2c81c7c7a1d0fae2f432942a6b7ffa8d64af05"
+    }
+  ]
+}
