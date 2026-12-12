@@ -46,3 +46,14 @@ Rol que asume un agente para realizar una intervención delegada, como construir
 **Cola de atención**
 
 Conjunto de asuntos que esperan una decisión o intervención humana, incluso cuando provienen de proyectos distintos.
+
+## Verificación
+
+**Evidencia**
+
+Resultado verificable, como una comprobación de CI o una revisión, vinculado a un commit concreto. Deja de valer cuando cambia el commit actual del PR, pero se conserva en el historial.
+_Evitar_ «prueba», que se confunde con *test*.
+
+**Aceptación**
+
+Decisión humana de que el resultado de una Task es válido. No implica merge ni despliegue.
