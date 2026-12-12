@@ -80,7 +80,7 @@ Intento concreto de ejecutar una tarea. Un reintento es otro Run de la misma Tas
 
 **Autorización**
 
-Decisión registrada que permite iniciar Runs de una Task. Recibir, clasificar, priorizar o asignar no la implican.
+Decisión registrada que permite iniciar Runs de una Task tal como estaba al autorizarla. Recibir, clasificar, priorizar o asignar no la implican. Deja de valer si se revoca o si cambia lo autorizado.
 
 ## Coordinación
 
