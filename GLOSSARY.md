@@ -62,6 +62,25 @@ Necesidad o reporte recibido para su evaluación, con una conversación propia e
 Medio por el que llegan Solicitudes, como la creación manual, la API, el MCP o el resumen de una reunión.
 _Evitar_ «Input Channel» y «canal de entrada».
 
+**Fuente**
+
+Instancia registrada de una Vía de entrada, con su propia credencial, como un número de mensajería, una integración de API o un servicio de reuniones. Pertenece a un Project o a la Organization y declara los Projects a los que puede entregar Solicitudes.
+_Evitar_ «canal», «integración» como sinónimo.
+
+**Remitente**
+
+Persona que reporta una Solicitud: un Member o una persona externa identificada por la Fuente. Solo un Remitente autorizado del Project hace que la Solicitud pase al triage sin revisión previa.
+_Evitar_ «solicitante» y «usuario».
+
+**Reunión**
+
+Encuentro de la Organization con un organizador, vinculado a uno o varios Projects, cuya transcripción da lugar a Solicitudes. Cada Project vinculado solo recibe los pasajes que el organizador le asigna.
+_Evitar_ «meeting», «sesión», que se confunde con la de un Motor de ejecución.
+
+**Pasaje**
+
+Fragmento literal de la transcripción de una Reunión, con su intervalo de tiempo, que constituye el original de una Solicitud nacida de ella.
+
 **Work Item**
 
 Unidad de trabajo gestionada por la fábrica, compuesta por una o varias Tasks. La tarjeta del tablero y el hilo de conversación son vistas del mismo trabajo.
