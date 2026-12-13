@@ -152,6 +152,11 @@ _Evitar_ «harness» para referirse al Motor.
 
 Agente de programación que el Motor de ejecución pone en marcha para un Execution Thread, como Claude, Codex, Grok Build, OpenCode o Antigravity. Un mismo modelo puede estar disponible en varios Harness.
 
+**Cuenta del Harness**
+
+Credencial o suscripción con la que un Harness trabaja en un Entorno de ejecución, compartida por todos los Projects que lanzan Runs allí. Su uso es limitado y, al agotarse, los Runs que dependen de ella quedan en espera.
+_Evitar_ «créditos» o «cuota» para referirse a la cuenta.
+
 **Motor de coordinación**
 
 Sistema externo que mantiene siempre activa una Bot Persona del plano de control, como Grok Bot. La fábrica la pone en marcha con un evento y la Bot Persona actúa sobre ella por MCP; nunca aloja Runs.
@@ -166,6 +171,10 @@ _Evitar_ «proveedor» a secas para un Harness.
 
 Instalación concreta de un Motor de ejecución en un equipo, con sus copias de los repositorios, registrada en la Organization. Cada Run transcurre en un solo Entorno de ejecución.
 _Evitar_ «máquina», «host», «equipo de ejecución».
+
+**Responsable de un Entorno de ejecución**
+
+Persona que registra un Entorno de ejecución, recibe los avisos sobre él y sus Cuentas del Harness y puede pausarlos.
 
 **Autorización**
 
@@ -350,7 +359,7 @@ Autor de un comentario de GitHub que no está vinculado a ningún Member. Su com
 
 **Evidencia**
 
-Resultado verificable, como una comprobación de CI o una revisión, vinculado a un commit concreto. Deja de valer cuando cambia el commit actual del PR, pero se conserva en el historial.
+Resultado verificable vinculado a un commit concreto y conservado en el historial. La CI y la verificación corresponden al commit actual del PR, mientras que la revisión de una Task sigue vigente si otra Task cambia el PR y deja intactos los commits y el cambio revisados.
 _Evitar_ «prueba», que se confunde con *test*.
 
 **Revisión independiente**
@@ -367,6 +376,11 @@ _Evitar_ «check» en textos para personas.
 
 Tres Revisiones independientes de la misma Task con modelos distintos, en paralelo y con los veredictos reservados hasta reunir los tres. Un hallazgo bloqueante de cualquiera de ellas la rechaza.
 _Evitar_ «council».
+
+**Ronda del Consejo**
+
+Conjunto de tres Revisiones independientes sobre la misma versión del cambio de una Task. Sustituir a un revisor fallido conserva la ronda si se mantienen el cambio, la independencia y la reserva de los veredictos.
+_Evitar_ confundirla con una Ronda de debate o con una corrección tras una Devolución.
 
 **Matriz de verificación**
 
