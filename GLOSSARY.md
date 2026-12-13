@@ -173,6 +173,10 @@ Decisión registrada que permite iniciar Runs de una Task tal como estaba al aut
 
 ## Recursos
 
+**Repositorio de la Organization**
+
+Repository que designa el Superadmin para reflejar los Channels de la Organization. No pertenece a ningún Project.
+
 **Organization Resource**
 
 Recurso versionado y reutilizable que publica la Organization, como un Workflow, una skill o una configuración MCP. Cada Project adopta una versión concreta.
@@ -332,6 +336,15 @@ _Evitar_ «Inbox» y «notificaciones» como sinónimos.
 **Reacción**
 
 Señal social de un Member sobre un Message. Nunca equivale a una Autorización, una Aceptación ni otra decisión.
+
+**Publicación en GitHub**
+
+Message de un Thread de trabajo que lleva a GitHub, íntegro o resumido, lo que una persona selecciona de un Thread de conversación. Es el único camino por el que una conversación llega a un issue y queda congelado aunque la conversación continúe.
+_Evitar_ «exportar» o «sincronizar» para este acto deliberado.
+
+**Autor externo**
+
+Autor de un comentario de GitHub que no está vinculado a ningún Member. Su comentario aparece en el Thread, pero no le da acceso ni entra en el Encargo.
 
 ## Verificación
 
