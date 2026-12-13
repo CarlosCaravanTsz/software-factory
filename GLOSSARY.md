@@ -148,6 +148,11 @@ Vista que agrega el trabajo de los Projects a los que quien mira tiene Project A
 
 Conjunto de asuntos que esperan una decisión o intervención humana, incluso cuando provienen de proyectos distintos.
 
+**Intervención externa**
+
+Asunto de la Cola de atención que una persona resuelve en otro sistema, como un Motor de ejecución o GitHub, y que la fábrica da por resuelto al observar allí su resultado. Nunca contiene una decisión propia de la fábrica.
+_Evitar_ «handoff», «salida».
+
 ## Verificación
 
 **Evidencia**
