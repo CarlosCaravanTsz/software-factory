@@ -1,0 +1,89 @@
+/* Generated from DESIGN.md by design-to-theme.mjs (shadcn). Edit DESIGN.md, then regenerate.
+   Fonts: load "Inter" as --font-sans and "JetBrains Mono" as --font-mono (next/font or @fontsource). */
+
+:root:root {
+  --background: #fafafb;
+  --foreground: #1c1d1f;
+  --card: #ffffff;
+  --card-foreground: #1c1d1f;
+  --popover: #ffffff;
+  --popover-foreground: #1c1d1f;
+  --primary: #171717;
+  --primary-foreground: #fafafa;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #1c1d1f;
+  --muted: #f3f4f6;
+  --muted-foreground: #646a75;
+  --accent: #f3f4f6;
+  --accent-foreground: #1c1d1f;
+  --destructive: #d92d20;
+  --destructive-foreground: color-mix(in oklab, #d92d20 70%, black);
+  --success: #12805c;
+  --success-foreground: color-mix(in oklab, #12805c 70%, black);
+  --warning: #b54708;
+  --warning-foreground: color-mix(in oklab, #b54708 70%, black);
+  --info: #5266eb;
+  --info-foreground: color-mix(in oklab, #5266eb 70%, black);
+  --invert: #1c1d1f;
+  --invert-foreground: #fafafb;
+  --border: #e6e7ea;
+  --input: #e4e7ec;
+  --ring: #5266eb;
+  --chart-1: #5266eb;
+  --chart-2: #646a75;
+  --chart-3: #12805c;
+  --chart-4: #b54708;
+  --chart-5: #e4e7ec;
+  --sidebar: #fafafb;
+  --sidebar-foreground: #1c1d1f;
+  --sidebar-primary: #171717;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #f3f4f6;
+  --sidebar-accent-foreground: #1c1d1f;
+  --sidebar-border: #e6e7ea;
+  --sidebar-ring: #5266eb;
+  --radius: 10px;
+}
+
+:root:root.dark {
+  --background: #08090a;
+  --foreground: #f7f8f8;
+  --card: #101112;
+  --card-foreground: #f7f8f8;
+  --popover: #101112;
+  --popover-foreground: #f7f8f8;
+  --primary: #f7f8f8;
+  --primary-foreground: #08090a;
+  --secondary: #161718;
+  --secondary-foreground: #f7f8f8;
+  --muted: #161718;
+  --muted-foreground: #8a8f98;
+  --accent: #161718;
+  --accent-foreground: #f7f8f8;
+  --destructive: #f97066;
+  --destructive-foreground: color-mix(in oklab, #f97066 75%, white);
+  --success: #3ccb7f;
+  --success-foreground: color-mix(in oklab, #3ccb7f 75%, white);
+  --warning: #f5b544;
+  --warning-foreground: color-mix(in oklab, #f5b544 75%, white);
+  --info: #8796f7;
+  --info-foreground: color-mix(in oklab, #8796f7 75%, white);
+  --invert: #f7f8f8;
+  --invert-foreground: #08090a;
+  --border: #232427;
+  --input: #2e2e32;
+  --ring: #8796f7;
+  --chart-1: #8796f7;
+  --chart-2: #8a8f98;
+  --chart-3: #3ccb7f;
+  --chart-4: #f5b544;
+  --chart-5: #2e2e32;
+  --sidebar: #08090a;
+  --sidebar-foreground: #f7f8f8;
+  --sidebar-primary: #f7f8f8;
+  --sidebar-primary-foreground: #08090a;
+  --sidebar-accent: #161718;
+  --sidebar-accent-foreground: #f7f8f8;
+  --sidebar-border: #232427;
+  --sidebar-ring: #8796f7;
+}

@@ -1,0 +1,79 @@
+/* PROTOTIPO · reglas propias del marco de ventana y de la dirección glass.
+   No cambia radios, alturas, rellenos ni movimiento de los componentes ReUI:
+   solo el fondo de la ventana, la barra lateral, la barra de título y las capas flotantes. */
+
+/* ── Zona arrastrable de Electron ── */
+.esf-drag {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.esf-drag button,
+.esf-drag a,
+.esf-drag input,
+.esf-drag [role="button"],
+.esf-drag [data-no-drag] {
+  -webkit-app-region: no-drag;
+}
+
+/* ── Fondo de la ventana ──
+   Sólido: escalón tonal (muted) bajo los paneles.
+   Glass: simula el escritorio que dejan ver la vibrancy de macOS o Mica/Acrylic de Windows
+   (en Linux no hay material nativo: el fondo tintado lo sustituye). */
+.esf-window {
+  background: var(--muted);
+}
+[data-dir="glass"] .esf-window {
+  background:
+    radial-gradient(60rem 40rem at 0% 0%, color-mix(in oklab, var(--info) 22%, transparent), transparent 70%),
+    radial-gradient(50rem 36rem at 100% 100%, color-mix(in oklab, var(--success) 14%, transparent), transparent 70%),
+    radial-gradient(40rem 30rem at 70% 0%, color-mix(in oklab, var(--warning) 10%, transparent), transparent 70%),
+    var(--muted);
+}
+
+/* ── Marco de navegación en glass: barra lateral flotante ── */
+[data-dir="glass"] [data-slot="sidebar-inner"] {
+  background: color-mix(in oklab, var(--background) 58%, transparent);
+  backdrop-filter: blur(28px) saturate(1.5);
+  border-color: color-mix(in oklab, var(--border) 70%, transparent);
+}
+/* Los elementos seleccionados conservan una superficie sólida para no perder contraste */
+[data-dir="glass"] [data-slot="sidebar-inner"] [data-active="true"] {
+  background: var(--background);
+}
+
+/* ── Capas flotantes en glass: menús, popovers y tooltips (nunca hojas con contenido crítico) ── */
+[data-dir="glass"] [data-slot="dropdown-menu-content"],
+[data-dir="glass"] [data-slot="popover-content"],
+[data-dir="glass"] [data-slot="select-content"] {
+  background: color-mix(in oklab, var(--popover) 72%, transparent);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+
+/* ── Alternativa opaca: preferencia del sistema o contraste alto ── */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-dir="glass"] .esf-window {
+    background: var(--muted);
+  }
+  [data-dir="glass"] [data-slot="sidebar-inner"],
+  [data-dir="glass"] [data-slot="dropdown-menu-content"],
+  [data-dir="glass"] [data-slot="popover-content"],
+  [data-dir="glass"] [data-slot="select-content"] {
+    background: var(--background);
+    backdrop-filter: none;
+  }
+}
+[data-dir="glass"][data-opaque="true"] .esf-window {
+  background: var(--muted);
+}
+[data-dir="glass"][data-opaque="true"] [data-slot="sidebar-inner"],
+[data-dir="glass"][data-opaque="true"] [data-slot="dropdown-menu-content"],
+[data-dir="glass"][data-opaque="true"] [data-slot="popover-content"],
+[data-dir="glass"][data-opaque="true"] [data-slot="select-content"] {
+  background: var(--background);
+  backdrop-filter: none;
+}
+
+/* La barra lateral recibe clics y rueda; solo su cabecera arrastra la ventana */
+.esf-drag [data-slot="sidebar-inner"] {
+  -webkit-app-region: no-drag;
+}
