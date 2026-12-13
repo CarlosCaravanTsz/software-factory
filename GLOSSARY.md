@@ -75,6 +75,14 @@ Camino que sigue un Work Item tras el triage: directa, definición de producto o
 
 Etapa de un Work Item, abierta por una persona, en la que la definición de producto o la exploración técnica producen su Spec y sus Tasks.
 
+**Planificación**
+
+Etapa de un Work Item que deja cada Task lista para autorizar, con sus Criterios de aceptación, dependencias, Especialidad y modelo. Sigue al triage en la Ruta directa y al Refinamiento en las demás.
+
+**Criterio de aceptación**
+
+Condición comprobable que debe cumplir el resultado de una Task. Sin ellos no puede autorizarse; en un Bug, el primero es una prueba que reproduce el fallo.
+
 **Spec**
 
 Documento que resulta del refinamiento de un Work Item y describe lo que debe construirse.
@@ -152,6 +160,33 @@ _Evitar_ «prueba», que se confunde con *test*.
 Revisión que hace un Run distinto del que produjo el cambio, en otra etapa, con contexto nuevo y otro modelo. Puede hacerla la misma Bot Persona, pero nunca la persona que implementó el cambio.
 _Evitar_ «auto-revisión» para referirse a otro Run de la misma Bot Persona.
 
+**Comprobación**
+
+Control automático que exige el Workflow del Project y que corre en la CI de GitHub sobre un commit. Es obligatoria, condicional (cuando se cumple una regla declarada) u optativa (cuando la pide la Spec o una persona Gestor).
+_Evitar_ «check» en textos para personas.
+
+**Consejo de revisión**
+
+Tres Revisiones independientes de la misma Task con modelos distintos. Un hallazgo bloqueante de cualquiera de ellas la rechaza.
+_Evitar_ «council».
+
+**Matriz de verificación**
+
+Registro que deja el Verifier: cada Criterio de aceptación de una Task con su Evidencia y el commit en que se comprobó.
+
+**Task verificada**
+
+Task cuya Revisión independiente aprueba y cuya Matriz de verificación cubre el commit actual del PR. Un PR está verificado cuando lo están todas sus Tasks obligatorias.
+
+**Commit externo**
+
+Commit del PR de un Work Item que no procede de un Run de ese Work Item. Ninguna etapa avanza hasta que se adopta en una Task o se revierte.
+
+**Devolución**
+
+Resultado negativo de una revisión, de la CI o de la verificación, que deja la Task a la espera de cambios. No es un Run fallido.
+_Evitar_ «rechazo» para el estado de la Task.
+
 **Aceptación**
 
-Decisión de que el resultado de una Task es válido, tomada por una persona o por el Orchestrator con Autoridad delegada. No implica merge ni despliegue.
+Decisión de que el resultado de una Task es válido en un commit concreto, tomada por una persona o por el Orchestrator con Autoridad delegada. Se registra para cada Task verificada al aprobar el PR de su Work Item y deja de valer si cambia el commit actual. No implica merge ni despliegue.
