@@ -7,11 +7,12 @@
 <!--
   PROTOTIPO DESECHABLE. No es código de producto.
   Pregunta: Agent Board · ¿Cómo se trabaja en la vista de canales e hilos del MVP? (issue #43 del mapa #20)
-  Plan: tres variantes de escritorio del Agent Board en una sola página, conmutables con ?variant=A|B|C
+  Plan: tres variantes de escritorio del Agent Board en una sola página, conmutables con ?variant=A|B|C|D
   y con la barra flotante (o ← →). Datos ficticios en memoria; nada se guarda ni se envía.
     A · Árbol por etapas   (inspirado en Vercel Board: fábrica → proyecto → Work Item → Task → etapa)
     B · Canal e hilo lateral (inspirado en Slack: canal central, hilo a la derecha, Bandeja)
     C · Bandeja de decisiones (todo se ordena por quién debe actuar y qué evidencia consultar)
+    D · B con árbol desplegable (base B; la flecha de cada canal de Project despliega Work Item → Task → etapa)
   Abrir el archivo con doble clic. ?user=carlos|lucia cambia la persona.
 -->
 <style>
@@ -273,6 +274,26 @@ const THREADS = [
  {id:'t12',kind:'conv',scope:'ORG',channel:'factory-improvements',title:'Subir a 3 las Devoluciones automáticas',links:[],author:'carlos',subscribed:['carlos'],muted:[],resolved:null,
   messages:[M('carlos','ayer 16:00','Propuesta: subir a 3 las Devoluciones automáticas. Borrador: Workflow v1.3 (sin publicar).',{gh:'disc'})]},
 ];
+// Trabajo ya terminado (para el desglose de la variante D)
+THREADS.push(
+ {id:'t13',kind:'work',level:'wi',scope:'VE',ref:'VE-019',title:'Descuentos por volumen',status:'Integrado',done:true,
+  issue:'sin issue padre (no hay Spec)',pr:'#101',sha:'5e1d0c3',ci:'verde en 5e1d0c3',children:['t14'],subscribed:['carlos'],muted:[],
+  messages:[E('lun 10:00','Work Item creado desde la Solicitud SOL-71'),E('mar 17:40','ESF hizo el merge de #101 en 5e1d0c3 · Work Item integrado')]},
+ {id:'t14',kind:'work',level:'task',parent:'t13',scope:'VE',ref:'VE-019.1',title:'Calcular el descuento',status:'Integrada',done:true,stage:'Calidad',
+  issue:'#98',pr:'#101',sha:'5e1d0c3',ci:'verde en 5e1d0c3',subscribed:['carlos'],muted:[],
+  attempts:[{run:'Build 1',agent:'clef',sha:'5e1d0c3',ci:'verde',outcome:'Aceptada',cur:true,exec:'T3 · hilo 11ab'},{run:'Revisión 1',agent:'lumen',sha:'5e1d0c3',ci:'—',outcome:'aprobada',cur:true,exec:'T3 · hilo 12cd'}],
+  messages:[
+   M('clef','mar 11:20','Descuento por tramos implementado.',{intent:'Resultado',stage:'Implementación',gh:'ok',result:{etapa:'Build',run:'Build 1',sha:'5e1d0c3',ci:'verde',outcome:'Evidencia vigente',cur:true,exec:'T3 · hilo 11ab'}}),
+   M('lumen','mar 12:05','Sin hallazgos bloqueantes.',{intent:'Resultado',stage:'Calidad',gh:'ok',result:{etapa:'Revisión',run:'Revisión 1',sha:'5e1d0c3',ci:'—',outcome:'Aprobada',cur:true,exec:'T3 · hilo 12cd'}}),
+  ]},
+ {id:'t15',kind:'work',level:'wi',scope:'MA',ref:'MA-012',title:'Alta de repartidores',status:'Integrado',done:true,
+  issue:'#40 (issue padre, hay Spec)',pr:'#44',sha:'b2f7a10',ci:'verde en b2f7a10',children:['t16'],subscribed:['carlos'],muted:[],
+  messages:[E('vie 09:00','Work Item creado desde la Spec #40'),E('vie 16:10','ESF hizo el merge de #44 en b2f7a10 · Work Item integrado')]},
+ {id:'t16',kind:'work',level:'task',parent:'t15',scope:'MA',ref:'MA-012.1',title:'Formulario de alta',status:'Integrada',done:true,stage:'Calidad',
+  issue:'#41',pr:'#44',sha:'b2f7a10',ci:'verde en b2f7a10',subscribed:['carlos'],muted:[],
+  attempts:[{run:'Build 1',agent:'clef',sha:'b2f7a10',ci:'verde',outcome:'Aceptada',cur:true,exec:'T3 · hilo 0a11'}],
+  messages:[M('clef','vie 12:30','Formulario con validación de licencia.',{intent:'Resultado',stage:'Implementación',gh:'ok',result:{etapa:'Build',run:'Build 1',sha:'b2f7a10',ci:'verde',outcome:'Evidencia vigente',cur:true,exec:'T3 · hilo 0a11'}})]},
+);
 const ASUNTOS = [
  {id:'a1',thread:'t3',scope:'VE',kind:'question',title:'Pregunta bloqueante de Clef',motive:'«Hoy» ¿zona de la sucursal o UTC? Sin decisión vigente que lo cubra.',state:'open'},
  {id:'a2',thread:'t4',scope:'VE',kind:'doubtful',title:'Run dudoso: Bruma sin comunicación',motive:'32 min sin comunicación; el Entorno mini-oficina no responde. Nunca se lanza un sustituto mientras siga dudoso.',state:'open'},
@@ -291,13 +312,14 @@ const INBOX = [
 /* ===================== ESTADO ===================== */
 const qs = new URLSearchParams(location.search);
 const S = {
-  variant:['A','B','C'].includes(qs.get('variant'))?qs.get('variant'):'A',
+  variant:['A','B','C','D'].includes(qs.get('variant'))?qs.get('variant'):'D',
+  treeOpen:{}, showDone:true,
   user:USERS[qs.get('user')]?qs.get('user'):'carlos',
   scope:'ALL', tab:'board', loc:{kind:'view',id:'human-approvals'}, hist:[], hl:null,
   online:true, queue:[], drafts:{}, stage:null, filter:'todo', cfilter:'todo', drawer:null,
   expanded:{}, showAll:{}, popover:false, toast:null, guideOpen:false, stateOpen:false, done:{},
 };
-const VARIANT_NAMES = {A:'Árbol por etapas',B:'Canal e hilo lateral',C:'Bandeja de decisiones'};
+const VARIANT_NAMES = {A:'Árbol por etapas',B:'Canal e hilo lateral',C:'Bandeja de decisiones',D:'B con árbol desplegable'};
 
 /* ===================== REGLAS ===================== */
 const me = () => USERS[S.user];
@@ -740,7 +762,7 @@ function locationPage(onOpen){
 }
 
 /* ===================== VARIANTE B · Canal e hilo lateral ===================== */
-function VariantB(){
+function VariantB(withTree=false){
   const L=S.loc;
   const threadOpen = L.kind==='thread'?T(L.id):(L.thread?T(L.thread):null);
   const chanId = L.kind==='thread'?(T(L.id).scope==='ORG'?T(L.id).channel:T(L.id).scope):L.kind==='channel'?L.id:L.chan;
@@ -755,7 +777,8 @@ function VariantB(){
     ${ORG_CHANNELS.map(c=>`<div class="item ${chanId===c.id&&L.kind!=='inbox'?'on':''}" onclick="go({kind:'channel',id:'${c.id}'})"><span class="grow"># ${c.name}<div class="sub">${c.desc}</div></span></div>`).join('')}
     ${VIEWS.map(c=>`<div class="item ${L.kind==='view'&&L.id===c.id?'on':''}" onclick="go({kind:'view',id:'${c.id}'})"><span class="grow">◎ ${c.name}<div class="sub">${c.desc}</div></span></div>`).join('')}
     <h4>Projects</h4>
-    ${Object.keys(PROJECTS).filter(p=>canSee(p)&&inScope(p)).map(p=>`<div class="item ${chanId===p?'on':''}" onclick="go({kind:'channel',id:'${p}'})"><span class="grow"># ${PROJECTS[p].channel}</span>${chanUnread(p)?`<span class="badge grey">${chanUnread(p)}</span>`:''}</div>`).join('')}
+    ${withTree?`<div class="item" style="font-size:12px;color:var(--dim)" onclick="S.showDone=!S.showDone;render()">${S.showDone?'☑':'☐'} incluir trabajo terminado</div>`:''}
+    ${Object.keys(PROJECTS).filter(p=>canSee(p)&&inScope(p)).map(p=>`<div class="item ${chanId===p&&!threadOpen?'on':''}" onclick="go({kind:'channel',id:'${p}'})">${withTree?`<span onclick="event.stopPropagation();toggleTree('${p}')" style="width:14px;color:var(--mute)">${S.treeOpen[p]?'▾':'▸'}</span>`:''}<span class="grow"># ${PROJECTS[p].channel}</span>${chanUnread(p)?`<span class="badge grey">${chanUnread(p)}</span>`:''}</div>${withTree&&S.treeOpen[p]?projectTree(p,threadOpen):''}`).join('')}
   </div>`;
   // centro: feed del canal (raíces de hilos) o páginas
   let center='';
@@ -774,10 +797,28 @@ function VariantB(){
   let right='';
   if(threadOpen){
     right=`<div class="col" style="background:var(--panel)"><div class="hdr" style="background:var(--panel);display:flex;justify-content:space-between"><b>Hilo</b><button onclick="closeB()">✕</button></div>${threadHeader(threadOpen,{compact:false})}
+      ${S.stage?`<div class="back">Filtrando etapa <b>${S.stage}</b> · <button class="link" onclick="S.stage=null;render()">ver todo el hilo</button></div>`:''}
       ${threadOpen.kind==='work'?`<details style="margin:8px 16px"><summary class="notice">Tarjeta, intentos y evidencia</summary>${contextPanel(threadOpen)}</details>`:''}
       ${asuntoHtml(threadOpen)}<div class="msgs">${threadBody(threadOpen)}</div>${composer(threadOpen)}</div>`;
   }
-  return {body:`<div class="cols" style="grid-template-columns:260px 1fr ${threadOpen?'480px':''}">${side}${center}${right}</div>`};
+  return {body:`<div class="cols" style="grid-template-columns:${withTree?320:260}px 1fr ${threadOpen?'480px':''}">${side}${center}${right}</div>`};
+}
+// Árbol desplegable de la variante D: proyecto → Work Item → Task → etapa
+function toggleTree(k){ S.treeOpen[k]=!S.treeOpen[k]; render(); }
+function openStage(id,st){ openThread(id); S.stage=st; render(); }
+function projectTree(p,cur){
+  const wis=THREADS.filter(t=>t.scope===p&&t.kind==='work'&&!t.parent&&(S.showDone||!t.done));
+  if(!wis.length) return '<div class="item indent1 sub">Sin trabajo</div>';
+  const dotFor=t=>{const w=whoActs(t);return w.cls==='me'?'<span class="badge">!</span>':w.cls==='agent'?'<span class="dot Trabajando"></span>':w.cls==='ext'||w.cls==='human'?'<span class="dot Esperando"></span>':t.done?'<span class="sub">✓</span>':''};
+  const stages=(t,cls)=>S.treeOpen[t.id]?['Arquitectura','Implementación','Calidad'].map(st=>`<div class="item ${cls} ${cur===t&&S.stage===st?'on':''}" onclick="openStage('${t.id}','${st}')"><span class="sub">⑂ ${st}</span></div>`).join(''):'';
+  const arrow=t=>`<span onclick="event.stopPropagation();toggleTree('${t.id}')" style="width:14px;color:var(--mute)">${S.treeOpen[t.id]?'▾':'▸'}</span>`;
+  return wis.map(w=>{
+    const kids=(w.children||[]).map(T).filter(k=>S.showDone||!k.done);
+    let h=`<div class="item indent1 ${cur===w&&!S.stage?'on':''}" onclick="openThread('${w.id}')">${arrow(w)}<span class="grow" style="${w.done?'color:var(--dim)':''}">${w.level==='wi'?'▣':'☐'} ${w.ref} · ${esc(w.title)}</span>${dotFor(w)}</div>`;
+    if(!S.treeOpen[w.id]) return h;
+    if(w.level==='task') return h+stages(w,'indent2');
+    return h+kids.map(k=>`<div class="item indent2 ${cur===k&&!S.stage?'on':''}" onclick="openThread('${k.id}')">${arrow(k)}<span class="grow" style="${k.done?'color:var(--dim)':''}">☐ ${k.ref} · ${esc(k.title)}</span>${dotFor(k)}</div>`+stages(k,'indent3')).join('');
+  }).join('');
 }
 function closeB(){ const t=T(S.loc.id); S.loc={kind:'channel',id:t.scope==='ORG'?t.channel:t.scope}; render(); }
 function newConv(ch){
@@ -833,7 +874,7 @@ function VariantC(){
 
 /* ===================== APP ===================== */
 function render(scrollToHl){
-  const v = S.variant==='A'?VariantA():S.variant==='B'?VariantB():VariantC();
+  const v = S.variant==='A'?VariantA():S.variant==='B'?VariantB():S.variant==='D'?VariantB(true):VariantC();
   const scopes=[['ALL','Todos los proyectos'],...Object.keys(PROJECTS).filter(canSee).map(p=>[p,PROJECTS[p].name])];
   const root=document.getElementById('root');
   const prevScroll=[...root.querySelectorAll('.col')].map(c=>c.scrollTop);
@@ -858,14 +899,14 @@ function render(scrollToHl){
 }
 
 /* ---------- Barra del prototipo, guía y estado (no forman parte del diseño) ---------- */
-const ORDER=['A','B','C'];
+const ORDER=['A','B','C','D'];
 function setVariant(v){ S.variant=v; S.hist=[]; S.popover=false; const u=new URL(location); u.searchParams.set('variant',v); u.searchParams.set('user',S.user); try{history.replaceState(null,'',u)}catch(e){} render(true); }
 function cycle(d){ setVariant(ORDER[(ORDER.indexOf(S.variant)+d+ORDER.length)%ORDER.length]); }
 function setUser(u){ S.user=u; S.scope='ALL'; S.hist=[]; S.drawer=null; S.loc={kind:'view',id:'human-approvals'}; const url=new URL(location); url.searchParams.set('user',u); try{history.replaceState(null,'',url)}catch(e){} mark('lucia'); render(true); }
 const STEPS=[
  ['follow','Seguir una corrección: abre VE-021.1 y despliega el Build 1 histórico',()=>{S.scope='VE';openThread('t2')}],
  ['clarify','Pedir una aclaración: en VE-021.1 escribe «@Clef ¿por qué cambió el formato de fechas?»',()=>{S.scope='VE';openThread('t2')}],
- ['approve','Atender la aprobación de Marea (MA-014) desde la Bandeja o la Cola',()=>{ if(S.variant==='B') go({kind:'queue'}); else {S.popover=S.variant==='A';render();} }],
+ ['approve','Atender la aprobación de Marea (MA-014) desde la Bandeja o la Cola',()=>{ if(S.variant==='B'||S.variant==='D') go({kind:'queue'}); else {S.popover=S.variant==='A';render();} }],
  ['back','Volver al mensaje original con «← Volver a …»',null],
  ['compare','Comparar el fallo de CI (MA-015.1) con la desconexión (VE-022.1); resolver el Run dudoso',()=>{S.scope='ALL';openThread('t9')}],
  ['agents','Desde una mención o tarjeta abre el perfil de Clef y luego el de Bruma; vuelve al hilo',null],
