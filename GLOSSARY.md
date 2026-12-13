@@ -196,8 +196,18 @@ _Evitar_ «créditos» o «cuota» para referirse a la cuenta.
 
 **Motor de coordinación**
 
-Sistema externo que mantiene siempre activa una Bot Persona del plano de control, como Grok Bot. La fábrica la pone en marcha con un evento y la Bot Persona actúa sobre ella por MCP; nunca aloja Runs.
+Sistema externo que mantiene siempre activa una Bot Persona del plano de control, como Grok Bot. La fábrica la pone en marcha en Activaciones y la Bot Persona actúa sobre ella por MCP; nunca aloja Runs.
 _Evitar_ «Motor de ejecución» para Grok Bot.
+
+**Cuenta de coordinación**
+
+Cuenta de un Motor de coordinación que aloja la Bot Persona Orchestrator y delimita lo que puede recordar. Pertenece a un solo Cliente, o a la Organization para sus Projects internos, y la administra el Superadmin.
+_Evitar_ «bot» para referirse a la frontera de memoria: los bots de una misma cuenta lo comparten todo.
+
+**Activación**
+
+Puesta en marcha de una Bot Persona en un Motor de coordinación por un evento de un solo Project, desde que la fábrica la envía hasta que se cierra o caduca.
+_Evitar_ «turno», que es lo que el Orchestrator pide a los participantes de un Thread, y «ejecución», que se confunde con un Run.
 
 **Proveedor del modelo**
 
@@ -275,7 +285,7 @@ Proceso versionado que define las etapas de un trabajo, sus transiciones válida
 
 **Orchestrator**
 
-Función que asume un Member agente en un Project para coordinar su trabajo, elegir el procedimiento aplicable y delegar las intervenciones de cada etapa. Hay uno por Project, aunque una misma Bot Persona puede serlo de varios; en cada intervención solo usa el contexto de un Project.
+Función que asume un Member agente en un Project para coordinar su trabajo, elegir el procedimiento aplicable y delegar las intervenciones de cada etapa. Hay uno por Project, aunque una misma Bot Persona puede serlo de varios Projects de un mismo Cliente. En cada Activación, la fábrica solo le entrega el contexto de un Project y solo le deja actuar sobre él; lo que recuerde puede proceder de otros Projects de su Cuenta de coordinación.
 _Evitar_ «rol de orquestador».
 
 **Executor**

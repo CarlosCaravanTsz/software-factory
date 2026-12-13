@@ -12,4 +12,4 @@ Al terminar, el agente de un Run entrega su resultado estructurado, con un resum
 - Si el puente de escritorio está cerrado o el Entorno es inaccesible, el resultado espera en T3 y el Run sigue sin confirmar; nunca se da por recibido.
 - Si falta la salida estructurada, ESF la pide una vez en otro turno del mismo Execution Thread; si sigue faltando, el Run es fallido.
 - El resultado de un Run que ya no es el vigente se guarda en el historial sin hacer avanzar la Task, y un commit con su `ESF-Run` se trata como Commit externo.
-- Grok Bot, que no es Motor de ejecución sino Motor de coordinación, sí habla con ESF por MCP, pero con una credencial de su Bot Persona y una referencia de turno de un solo Project.
+- Grok Bot, que no es Motor de ejecución sino Motor de coordinación, sí habla con ESF por MCP, pero con la credencial de su Cuenta de coordinación y una referencia de Activación de un solo Project.
