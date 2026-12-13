@@ -176,7 +176,7 @@ const Modelo = (() => {
   const PERSONAS = {carlos:{nombre:'Carlos',acceso:{VE:'Gestor',MA:'Gestor'}}, ines:{nombre:'Inés',acceso:{MA:'Gestor'}}};
   const AGENTES = {atlas:{nombre:'Atlas',esp:'Orchestrator'},clef:{nombre:'Clef',esp:'Builder'},pino:{nombre:'Pino',esp:'Builder'},
                    lumen:{nombre:'Lumen',esp:'Reviewer'},vera:{nombre:'Vera',esp:'Verifier'}};
-  const REGLAS_INICIALES = {filtro:'global',cola:'ignora',volver:'historial',tarjeta:'panel',hiloAsunto:'en_cola',arrastre:'propone',leido:'visible'};
+  const REGLAS_INICIALES = {filtro:'global',cola:'respeta',volver:'historial',tarjeta:'salta',hiloAsunto:'salta',arrastre:'propone',leido:'visible'};
   const nombre = id => (PERSONAS[id]||AGENTES[id]||{nombre:id}).nombre;
   const nombreFiltro = f => f==='TODOS' ? 'Todos' : PROYECTOS[f].nombre;
   const COL = id => COLUMNAS.find(c=>c.id===id).nombre;
@@ -279,6 +279,11 @@ const Modelo = (() => {
     return Object.values(s.asuntos).filter(a=>a.estado==='abierto' && puedeDecidir('carlos',a.p))
       .filter(a=> s.reglas.cola==='ignora' || pasa(f,a.p))
       .map(a=>({...a, fueraDelFiltro: !pasa(f,a.p)}));
+  }
+  function ocultosPorFiltro(s){
+    const f = filtro(s,'cola');
+    if(s.reglas.cola!=='respeta') return [];
+    return Object.values(s.asuntos).filter(a=>a.estado==='abierto' && puedeDecidir('carlos',a.p) && !pasa(f,a.p));
   }
   function runsDeAgente(s,ag){
     return Object.values(s.tareas).filter(t=>t.run && t.run.agente===ag && t.col!=='integrada').map(t=>({...t.run, ref:t.ref, p:t.p, titulo:t.titulo}));
@@ -563,7 +568,7 @@ const Modelo = (() => {
     ];
   }
   return {PROYECTOS,COLUMNAS,ETAPAS,VISTAS,AGENTES,REGLAS_INICIALES,nombre,nombreFiltro,COL,estadoInicial,reducir,resumen,invariantes,
-          filtro,pasa,sinLeer,asuntoAbiertoDe,asuntosEnCola,decisionDe,runsDeAgente,presencia,debeActuar,tareaDeHilo,etiquetaPunto,intentoVigente};
+          filtro,pasa,sinLeer,asuntoAbiertoDe,asuntosEnCola,ocultosPorFiltro,decisionDe,runsDeAgente,presencia,debeActuar,tareaDeHilo,etiquetaPunto,intentoVigente};
 })();
 
 /* =====================================================================
@@ -589,7 +594,7 @@ function despachar(a){
 function dibujarApp(){
   const u = S.ui, v = u.vista, f = Mo.filtro(S,v);
   const cola = Mo.asuntosEnCola(S);
-  const tabs = Object.entries(Mo.VISTAS).map(([k,n])=>`<button class="${k===v?'on':''}" ${act({type:'IR_A_VISTA',vista:k})}>${n}${k==='cola'&&cola.length?` <span class="unread">${cola.length}</span>`:''}</button>`).join('');
+  const tabs = Object.entries(Mo.VISTAS).map(([k,n])=>`<button class="${k===v?'on':''}" ${act({type:'IR_A_VISTA',vista:k})}>${n}${k==='cola'&&cola.length?` <span class="unread">${cola.length}</span>`:''}${k==='cola'&&Mo.ocultosPorFiltro(S).length?` <span class="pill">+${Mo.ocultosPorFiltro(S).length} fuera del filtro</span>`:''}</button>`).join('');
   const sel = `<select id="selFiltro">${['TODOS','VE','MA'].map(p=>`<option value="${p}" ${p===f?'selected':''}>${Mo.nombreFiltro(p)}</option>`).join('')}</select>`;
   const volver = `<button ${act({type:'VOLVER'})} ${S.reglas.volver!=='historial'||!u.historial.length?'disabled':''} title="${esc(u.historial.length?u.historial[u.historial.length-1].etiqueta:'')}">← Volver${u.historial.length?' ('+u.historial.length+')':''}</button>`;
   let h = `<div class="bar">${volver}<div class="tabs">${tabs}</div><div class="sp"></div><span style="color:var(--mute);font-size:12px">Project${S.reglas.filtro==='global'?'':' (esta vista)'}</span> ${sel}<span class="pill">Carlos · Gestor</span></div>`;
@@ -732,7 +737,9 @@ function vistaCola(f,cola){
       <div><button ${act({type:'IR_AL_HILO_ASUNTO'})}>Ir al hilo${S.reglas.hiloAsunto==='salta'?' ↗':''}</button> <span class="idtag">${a.hilo}</span></div>
       ${c.hiloEnCola?`<div class="fold" style="margin-top:8px">${mensajes(a.hilo,null)}${compositor(a.hilo)}</div>`:''}</div>`;
   }
-  return `<div class="view cola"><div class="col lst">${grupo('decides','Tú decides')}${grupo('fuera','Esperando fuera de ESF')}</div>${det}</div>`;
+  const oc = Mo.ocultosPorFiltro(S);
+  const aviso = oc.length ? `<div class="row" style="background:var(--warn-soft);cursor:default">${oc.length} asunto${oc.length>1?'s':''} más en otros Projects. <button class="link" ${act({type:'FILTRAR',p:'TODOS'})}>Quitar el filtro</button></div>` : '';
+  return `<div class="view cola"><div class="col lst">${aviso}${grupo('decides','Tú decides')}${grupo('fuera','Esperando fuera de ESF')}</div>${det}</div>`;
 }
 
 /* ---------- estado ---------- */
@@ -755,7 +762,7 @@ const REGLAS = [
   {clave:'leido',t:'7 · Cuándo un mensaje queda leído',ops:[['visible','Al verse el hilo en cualquier vista','Kanban, Board o Cola: el leído es uno solo.'],['board','Solo al abrir el hilo en el Agent Board','El panel del Kanban no limpia el contador.']]},
 ];
 function dibujarReglas(){
-  document.getElementById('reglas').innerHTML = `<p style="margin:0 0 6px;color:var(--mute);font-size:12px">Las opciones marcadas al abrir son mi propuesta. Cambiarlas no reinicia los datos; los recorridos sí.</p>`+
+  document.getElementById('reglas').innerHTML = `<p style="margin:0 0 6px;color:var(--mute);font-size:12px">Las opciones marcadas al abrir son las que decidió el operador (issue #27). Cambiarlas no reinicia los datos; los recorridos sí.</p>`+
     REGLAS.map(r=>`<div class="regla"><div class="t">${r.t}</div>${r.ops.map(([v,n,d])=>`<label><input type="radio" name="r-${r.clave}" value="${v}" ${S.reglas[r.clave]===v?'checked':''} data-regla="${r.clave}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>`).join('');
 }
 
@@ -781,7 +788,8 @@ const RECORRIDOS = [
    ['Abrir la tarjeta VE-021.1 «Generar el archivo»',{type:'ABRIR_TARJETA',ref:'VE-021.1'}],
    ['Ver su hilo',{type:'PESTANA_TARJETA',pestana:'hilo'},'Regla 4: ¿se abre dentro del Kanban o salta al canal? Mira el id del Thread y el contador de no leídos (regla 7).'],
    ['Abrir la evidencia del intento vigente (Build 2)',{type:'ABRIR_EVIDENCIA',intento:'Build 2'}],
-   ['Pestaña Cola de atención',IR('cola'),'Regla 2: ¿aparece «Aprobar PR #57» de Marea con el filtro en Ventanilla?'],
+   ['Pestaña Cola de atención',IR('cola'),'Regla 2: con el filtro en Ventanilla, Marea no aparece, pero la Cola avisa «1 asunto más en otros Projects».'],
+   ['Quitar el filtro desde el aviso de la Cola',{type:'FILTRAR',p:'TODOS'}],
    ['Abrir «Aprobar PR #57»',{type:'ABRIR_ASUNTO',id:'a2'}],
    ['Aprobar PR',{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'auto'}],
    ['← Volver',{type:'VOLVER'}],
@@ -793,7 +801,7 @@ const RECORRIDOS = [
    ['Abrir #ventanilla',{type:'ABRIR_CANAL',p:'VE'}],['Abrir el hilo VE-021.1',{type:'ABRIR_HILO',hilo:'h-VE-021.1'}],
    ['Filtrar por la etapa Calidad',{type:'FILTRAR_ETAPA',etapa:'Calidad'}],
    ['Desplegar la evidencia vigente (Build 2)',{type:'ABRIR_EVIDENCIA',intento:'Build 2'}],
-   ['Pestaña Cola de atención',IR('cola')],['Abrir «Aprobar PR #57»',{type:'ABRIR_ASUNTO',id:'a2'}],
+   ['Pestaña Cola de atención',IR('cola')],['Quitar el filtro desde el aviso de la Cola',{type:'FILTRAR',p:'TODOS'}],['Abrir «Aprobar PR #57»',{type:'ABRIR_ASUNTO',id:'a2'}],
    ['Ir al hilo del asunto',{type:'IR_AL_HILO_ASUNTO'},'Regla 5: ¿el hilo de Marea se abre dentro de la Cola o reemplaza lo que el Agent Board recordaba?'],
    ['Aprobar PR desde donde estés',{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'auto'}],
    ['← Volver',{type:'VOLVER'}],['← Volver otra vez, solo si sigues fuera de #ventanilla › VE-021.1',{type:'_VOLVER_SI_FUERA',hilo:'h-VE-021.1'}],
