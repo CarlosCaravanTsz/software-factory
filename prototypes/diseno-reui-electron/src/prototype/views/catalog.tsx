@@ -130,7 +130,7 @@ export function ProMissing() {
     <BlockView title="Kanban" source="@reui/kanban-board-2 (Pro)">
       <p className="text-muted-foreground text-sm">
         Esta vista deriva de un bloque Pro y no está en el repositorio público. Instala los bloques con
-        scripts/instalar-pro.sh y coloca la adaptación local en src/prototype/pro/kanban.tsx.
+        npm run instalar-pro y coloca la adaptación local en src/prototype/pro/kanban.tsx.
       </p>
     </BlockView>
   )

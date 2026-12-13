@@ -187,7 +187,16 @@ Base de gusto: preset `saas-premium` (medido en Linear, Attio, Resend, Mercury, 
 
 Plano por defecto. La separación viene de bordes de 1px y escalones de superficie (`background` → `surface` → `surface-muted`). Las sombras quedan para las capas flotantes (menús, popovers, diálogos y avisos) y para las Cards de rhea, que ya traen `shadow-sm`.
 
-**Transparencia (en evaluación en el ticket «Diseño de ESF · ¿Qué componentes de ReUI y qué estilo visual usaremos en Electron?»).** La dirección glass solo se permite en el marco de navegación (barra lateral y barra de título) y en capas flotantes, con `backdrop-blur` y fondo semitransparente sobre un fondo de ventana tintado o con vibrancy de macOS o Mica de Windows. El texto, las tarjetas de trabajo, las tablas, la evidencia y las decisiones críticas son siempre sólidos. Con `prefers-reduced-transparency`, contraste alto o una opción del usuario, todo vuelve a ser opaco.
+**Transparencia: dirección B, «glass sutil».** El operador la eligió en el ticket «Diseño de ESF · ¿Qué componentes de ReUI y qué estilo visual usaremos en Electron?». Es una excepción deliberada al preset saas-premium, que no usa glassmorphism.
+
+- **Dónde se permite:**
+  - En el marco de navegación, es decir, la barra lateral y la barra de título: fondo `background` al 58 % con `backdrop-filter: blur(28px) saturate(1.5)`.
+  - En las capas flotantes (menús, popovers y selects): `popover` al 72 % con desenfoque.
+  - Detrás de ellas, el fondo de la ventana es `muted` con degradados radiales muy tenues de `info`, `success` y `warning`. En Electron se usa el material nativo: vibrancy `sidebar` en macOS y Mica en Windows.
+- **Dónde no, nunca:** texto, ítems activos de navegación, tarjetas de trabajo, tablas, evidencia, decisiones críticas, diálogos y hojas modales. Todo eso es sólido.
+- **Por qué:** el glass solo da profundidad al marco y mantiene el contenido legible. Nada que haya que leer o decidir queda sobre un fondo variable.
+- **Respaldo opaco:** con `prefers-reduced-transparency: reduce`, `prefers-contrast: more` o la preferencia del usuario, todo vuelve a ser opaco.
+- **Cómo se aplica:** ReUI no tiene variante glass. Se aplica con CSS global sobre los `data-slot` (`sidebar-inner`, `dropdown-menu-content`, `popover-content`, `select-content`), sin tocar el radio, la altura ni el movimiento de los componentes. La referencia es `prototype.css` del prototipo.
 
 ## Shapes
 
@@ -227,14 +236,20 @@ Vistas clave elegidas en el prototipo de este ticket (ver la matriz en `prototyp
 
 | View | Choice | Source | Rejected | Why |
 | --- | --- | --- | --- | --- |
-| _pendiente de la prueba con el operador_ | | | | |
+| Estructura de ventana | Sidebar flotante de 256 px y cabecera arrastrable, compuestas con `sidebar` | `app-shell-18` (patrón) | `app-shell-21`, `app-shell-10`, `app-shell-4`, `c-sidebar-1` | Une canales de trabajo y panel lateral sin chrome de página web |
+| Agent Board | Canal con `message` + `bubble`, hilo en `frame` con `c-timeline-4` | `c-message-6`, `c-bubble-2` | `ai-chat-9`, `agent-activity-2` | Es un canal entre personas y agentes, no un chat con IA |
+| Kanban | `kanban-board-2`; mover una tarjeta solo propone el cambio | `kanban-board-2` | `c-kanban-3`, `kanban-board-1`, `-5`, `-6` | Columnas plegables y tarjetas densas |
+| Intervención | `agent-activity-1` en el panel lateral | `agent-activity-1` | `ai-chat-6` | Se detiene en preguntas y aprobaciones con Aprobar, Pedir cambios o Rechazar |
+| Cola de atención | `solution-agents-5` (la hoja de detalle empieza cerrada) | `solution-agents-5` | `agent-activity-1` | Cola por riesgo con aprobación en lote |
+| Evidencia de PR | `c-trace-17` + `c-code-block-22` + `c-timeline-4` | ejemplos gratuitos | `solution-dev-ops-*` | Las piezas gratuitas bastan |
+| Resto de vistas | Ver la matriz | — | — | — |
 
 ## Do's and Don'ts
 
 - Do: un uso del acento y un botón primario por vista.
 - Do: decir siempre quién debe actuar, en qué Project y qué está bloqueado, con texto e icono además del color.
 - Do: estados de carga, vacío, sin resultados, error y desconexión en cada región de datos, con texto y datos reales.
-- Don't: degradados, brillos ni texto con degradado. La transparencia solo se permite donde lo diga la sección Elevation.
+- Don't: degradados, brillos ni texto con degradado. La única excepción es el tinte tenue del fondo de ventana detrás del glass (ver Elevation). La transparencia solo se permite donde lo diga esa sección.
 - Don't: etiquetas sobre los encabezados ni barras de color en el lateral de las tarjetas.
 - Don't: cambiar el radio, la altura, el relleno o el movimiento de un componente instalado.
 - Don't: animar propiedades de layout ni superar 250ms en la respuesta a una interacción.

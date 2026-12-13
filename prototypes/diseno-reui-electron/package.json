@@ -10,9 +10,11 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "esf": "vite build && electron electron/main.cjs",
-    "esf:dev": "ESF_DEV_URL=http://localhost:5173 electron electron/main.cjs",
-    "capturar": "scripts/capturar.sh"
+    "esf": "node scripts/esf.mjs",
+    "esf:dev": "node scripts/esf.mjs --dev",
+    "capturar": "scripts/capturar.sh",
+    "web": "node scripts/esf.mjs --web",
+    "instalar-pro": "node scripts/instalar-pro.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

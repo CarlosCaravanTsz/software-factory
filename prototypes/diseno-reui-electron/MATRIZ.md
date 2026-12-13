@@ -70,6 +70,8 @@ Esta matriz responde al ticket «Diseño de ESF · ¿Qué componentes de ReUI y 
 
 ## Direcciones visuales
 
+**Veredicto del operador: B · Glass sutil**, con la transparencia limitada al marco de navegación y a las capas flotantes (ver `DESIGN.md`, Elevation). No se descarta ningún bloque de la matriz.
+
 | | A · Sólido tonal | B · Glass sutil |
 | --- | --- | --- |
 | Fondo de ventana | `muted` plano | `muted` con degradados radiales tenues de `info`, `success` y `warning` |
@@ -97,9 +99,9 @@ ReUI no tiene una variante glass: la dirección B se aplica con CSS global sobre
 
 1. **Versiones sin fijar en el registro.** `flow-1` necesita `@xyflow/react@12`, porque la 13 quitó `useStore`.
 2. **TypeScript estricto.** `tsc` sobre todo el proyecto da unos 50 errores, todos en código instalado del registro (tipos `process`, variables sin usar, tipos de `solution-files-1`). El código propio (`src/prototype`, `App.tsx`) compila sin errores y pasa eslint.
-3. **`solution-agents-5` abría su hoja modal al cargar.** Ahora empieza cerrada (parche en `scripts/instalar-pro.sh`).
+3. **`solution-agents-5` abría su hoja modal al cargar.** Ahora empieza cerrada (parche en `scripts/instalar-pro.mjs`).
 4. **`ai-chat-9` asume `h-svh`.** Recorta el composer dentro del shell.
 5. **`kanban-board-2` anida Card dentro de la columna.** Choca con la regla de no anidar Frame y Card; hay que revisarlo al implementarlo.
 6. **Glass.** No existe una variante en ReUI; requiere CSS global sobre los slots.
 7. **Linux.** Electron necesita GTK 3. En la máquina de pruebas se extrajo localmente, sin sudo.
-8. **Licencia.** El repositorio es público. Los bloques Pro y la adaptación del Kanban (derivada de `kanban-board-2` y `agent-activity-1`) no se publican. `scripts/instalar-pro.sh` los reinstala con `REUI_LICENSE_KEY`.
+8. **Licencia.** El repositorio es público. Los bloques Pro y la adaptación del Kanban (derivada de `kanban-board-2` y `agent-activity-1`) no se publican. `npm run instalar-pro` los reinstala con `REUI_LICENSE_KEY`.
