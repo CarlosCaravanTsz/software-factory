@@ -89,11 +89,11 @@ ReUI no tiene una variante glass: la dirección B se aplica con CSS global sobre
 | --- | --- |
 | `validate_usage` (MCP) | `ok: true`. Todos los items y props existen. `message`, `bubble`, `sidebar`, `empty` e `input-group` son de shadcn y no se comprueban |
 | `get_audit_checklist` (MCP) | Revisado: un primario por vista, Badge *light* para los estados, tokens semánticos, `transition-colors`, sin Card dentro de Frame en el código propio |
-| Teclado y foco | **Pendiente de la prueba del operador.** Las capturas se hicieron bajo Xvfb, sin interacción. Las primitivas de Base UI y `@reui/kanban` (dnd-kit) traen navegación por teclado y el foco usa el `ring` del token, pero no se ha recorrido a mano |
+| Teclado y foco | **Correcto** en la prueba del operador en el navegador (`npm run web`). Las primitivas de Base UI y `@reui/kanban` (dnd-kit) aportan la navegación por teclado y el foco usa el `ring` del token |
 | Contraste | Lint de `DESIGN.md`: 0 avisos de contraste. Los estados llevan siempre texto e icono además del color |
-| Zoom y redimensionado | Redimensionado comprobado: ventana mínima de 760×520, el panel pasa a `Sheet` por debajo de 1100 px y hay capturas a 1440×900 y 1024×700. **El zoom (Ctrl +) está pendiente de la prueba del operador** |
+| Zoom y redimensionado | **Correcto** en la prueba del operador en el navegador. Ventana mínima de 760×520; por debajo de 1100 px el panel pasa a `Sheet`. Capturas a 1440×900 y 1024×700 |
 | Contenido largo, desconexión, carga, vacío y error | Variantes `?state=` capturadas en `capturas/hojas/estados.png` |
-| Zona de arrastre y controles nativos | Las cabeceras arrastran y los controles son *no-drag*. Se reservan 146 px a la derecha en Windows y Linux. `capturePage` **no** incluye los controles nativos, así que las capturas no los muestran |
+| Zona de arrastre y controles nativos | Las cabeceras arrastran y los controles son *no-drag*. Se reservan 146 px a la derecha en Windows y Linux. `capturePage` **no** incluye los controles nativos, así que las capturas no los muestran. **Pendiente** de comprobarlo con la ventana real de Windows y macOS: el operador probó en el navegador, donde no existen |
 
 ## Limitaciones encontradas
 
