@@ -26,10 +26,20 @@ _Evitar_ «permiso de organización» para referirse al acceso a un proyecto.
 Conjunto de permisos que un Project Access concede en un Project: Gestor, que decide sobre el trabajo y el acceso; Colaborador, que propone y puede ser Executor; o Lector, que solo consulta.
 _Evitar_ «rol» para referirse a Orchestrator, Executor o una Especialidad.
 
+**Superadmin**
+
+Persona Member con autoridad sobre toda la Organization: administra sus Organization Resources y accede a todos sus Projects sin necesitar Project Access.
+_Evitar_ «administrador» o «Gestor» para referirse a esta autoridad, que no es un Project Role.
+
 **Bot Persona**
 
 Identidad de un Member agente, con nombre, instrucciones, Especialidades que puede asumir y un modelo por defecto. Sus acciones se le atribuyen siempre a ella.
 _Evitar_ «bot» o «modelo» para referirse a la identidad de un agente.
+
+**Cliente**
+
+Organización externa para la que la Organization trabaja en uno o varios Projects.
+_Evitar_ «cliente» para referirse a la aplicación de escritorio, web o móvil de ESF.
 
 **Project**
 
