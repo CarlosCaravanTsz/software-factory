@@ -53,6 +53,10 @@ _Evitar_ «cliente» para referirse a la aplicación de escritorio, web o móvil
 
 Repositorio de código registrado una vez en la Organization y vinculado a uno o varios Projects.
 
+**Repositorio principal**
+
+Repository de un Project en el que se crean los issues padre de sus Work Items con Spec. Cada Project tiene uno.
+
 **Solicitud**
 
 Necesidad o reporte recibido para su evaluación, con una conversación propia en la cola de triage si requiere aclaraciones. Termina descartada, agrupada en un Work Item existente o convertida en uno nuevo. Ninguno de estos desenlaces autoriza la ejecución.
@@ -397,7 +401,7 @@ Registro que deja el Verifier: cada Criterio de aceptación de una Task con su E
 
 **Task verificada**
 
-Task cuya Revisión independiente aprueba y cuya Matriz de verificación cubre el commit actual del PR. Un PR está verificado cuando lo están todas sus Tasks obligatorias.
+Task cuya Revisión independiente aprueba y cuya Matriz de verificación cubre el commit actual del PR. Un PR está verificado cuando lo están todas sus Tasks obligatorias, y un Work Item, cuando lo están todos sus PR.
 
 **Commit externo**
 
@@ -410,4 +414,4 @@ _Evitar_ «rechazo» para el estado de la Task.
 
 **Aceptación**
 
-Decisión de que el resultado de una Task es válido en un commit concreto, tomada por una persona o por el Orchestrator con Autoridad delegada. Se registra para cada Task verificada al aprobar el PR de su Work Item y deja de valer si cambia el commit actual. No implica merge ni despliegue.
+Decisión de que el resultado de una Task es válido en un commit concreto, tomada por una persona o por el Orchestrator con Autoridad delegada. Se registra para cada Task verificada al aprobar los PR de su Work Item, uno por Repository, en una sola decisión. Deja de valer si cambia el commit actual de cualquiera de esos PR antes de integrarlos todos. No implica merge ni despliegue.
