@@ -57,6 +57,11 @@ Recurso versionado y reutilizable que publica la Organization, como un Workflow 
 
 Necesidad o reporte recibido para su evaluación. Termina descartada, agrupada en un Work Item existente o convertida en uno nuevo; nada de ello autoriza su ejecución.
 
+**Vía de entrada**
+
+Medio por el que llegan Solicitudes, como la creación manual, la API, el MCP o el resumen de una reunión.
+_Evitar_ «Input Channel» y «canal de entrada».
+
 **Work Item**
 
 Unidad de trabajo gestionada por la fábrica, compuesta por una o varias Tasks. La tarjeta del tablero y el hilo de conversación son vistas del mismo trabajo.
@@ -156,12 +161,42 @@ Vista que agrega el trabajo de los Projects a los que quien mira tiene Project A
 
 **Cola de atención**
 
-Conjunto de asuntos que esperan una decisión o intervención humana, incluso cuando provienen de proyectos distintos.
+Conjunto de Asuntos de atención que esperan una decisión o intervención humana, incluso cuando provienen de proyectos distintos.
+
+**Asunto de atención**
+
+Elemento de la Cola de atención que pertenece a un Project y se muestra a quienes pueden decidirlo. Solo lo retira su resolución, una decisión registrada o, en una Intervención externa, el resultado observado; leerlo no lo retira y nunca se reabre.
+_Evitar_ «aprobación» para cualquier asunto: no todos piden aprobar algo.
 
 **Intervención externa**
 
 Asunto de la Cola de atención que una persona resuelve en otro sistema, como un Motor de ejecución o GitHub, y que la fábrica da por resuelto al observar allí su resultado. Nunca contiene una decisión propia de la fábrica.
 _Evitar_ «handoff», «salida».
+
+## Comunicación
+
+**Channel**
+
+Espacio persistente de conversación que pertenece a un solo dueño: un Project, que tiene exactamente uno, o la Organization. Nunca contiene contenido de un Project ajeno a su dueño.
+_Evitar_ «canal» para una Vía de entrada o para una vista que agrega asuntos de varios proyectos.
+
+**Thread**
+
+Conversación formada por un Message raíz de un Channel y sus respuestas, en un solo nivel. Es de trabajo cuando está vinculado a un Work Item o a una Task, y de conversación cuando lo abre un Member.
+_Evitar_ «mensaje suelto»: todo mensaje de primer nivel abre un Thread.
+
+**Message**
+
+Aportación atribuida a un Member dentro de un Thread, como raíz o como respuesta. Conserva sus versiones; al retirarse deja constancia en lugar de desaparecer.
+
+**Bandeja**
+
+Lista personal de menciones y de respuestas en Threads a los que un Member está suscrito. Leer un elemento lo retira; los Asuntos de atención no forman parte de ella.
+_Evitar_ «Inbox» y «notificaciones» como sinónimos.
+
+**Reacción**
+
+Señal social de un Member sobre un Message. Nunca equivale a una Autorización, una Aceptación ni otra decisión.
 
 ## Verificación
 
