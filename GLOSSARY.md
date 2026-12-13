@@ -104,17 +104,44 @@ Documento que resulta del refinamiento de un Work Item y describe lo que debe co
 
 **Task**
 
-Unidad mínima de trabajo delegable e implementable. Pertenece a un solo Work Item, como obligatoria u opcional. Puede tener varios intentos de ejecución y como máximo una asignación activa. Nace en la fábrica y se refleja en un solo issue de GitHub; mientras ese issue no exista, no puede autorizarse, asignarse ni ejecutarse.
+Unidad mínima de trabajo delegable e implementable. Pertenece a un solo Work Item, como obligatoria u opcional. Puede tener varios Runs y como máximo una Asignación activa. Nace en la fábrica y se refleja en un solo issue de GitHub; mientras ese issue no exista, no puede autorizarse, asignarse ni ejecutarse.
 _Evitar_ «ticket» (nombre de su issue en GitHub), «subtarea».
+
+**Asignación**
+
+Reserva de una Task para una etapa, que crea los Runs de esa etapa con su Execution Thread cada uno. Una Task tiene como máximo una activa; solo la de un Consejo de revisión agrupa varios Runs a la vez.
 
 **Run**
 
-Intento concreto de ejecutar una tarea. Un reintento es otro Run de la misma Task. Registra quién lo ejecuta, con qué Especialidad, qué modelo y en qué Motor de ejecución.
+Intento concreto de ejecutar una etapa de una Task dentro de su Asignación. Un reintento o una corrección son otro Run, sin la transcripción del anterior. Registra quién lo ejecuta, con qué Especialidad, en qué Motor de ejecución y Harness, con qué modelo y con qué esfuerzo.
+
+**Execution Thread**
+
+Hilo de un único Run en el Motor de ejecución. Puede abarcar varios turnos y se conserva al recuperar la sesión del mismo intento.
+_Evitar_ «Thread de la Task» para referirse al hilo del motor.
+
+**Encargo**
+
+Contexto congelado con el que empieza el Execution Thread de un Run: la Task con sus Criterios de aceptación, la Spec, los resultados de etapas anteriores y lo que debe devolver. Coincide con lo que refleja el issue y con lo autorizado.
 
 **Motor de ejecución**
 
-Sistema externo donde transcurre la sesión de un Run, como T3 Code o Grokbot.
-_Evitar_ «harness».
+Sistema externo donde transcurren los Execution Threads de los Runs; en el MVP, solo T3 Code.
+_Evitar_ «harness» para referirse al Motor.
+
+**Harness**
+
+Agente de programación que el Motor de ejecución pone en marcha para un Execution Thread, como Claude, Codex, Grok Build, OpenCode o Antigravity. Un mismo modelo puede estar disponible en varios Harness.
+
+**Motor de coordinación**
+
+Sistema externo que mantiene siempre activa una Bot Persona del plano de control, como Grok Bot. La fábrica la pone en marcha con un evento y la Bot Persona actúa sobre ella por MCP; nunca aloja Runs.
+_Evitar_ «Motor de ejecución» para Grok Bot.
+
+**Proveedor del modelo**
+
+Empresa que publica un modelo, como Anthropic, OpenAI, xAI o Google, sea cual sea el Harness que lo ejecuta.
+_Evitar_ «proveedor» a secas para un Harness.
 
 **Entorno de ejecución**
 
@@ -133,7 +160,7 @@ Proceso versionado que define las etapas de un trabajo, sus transiciones válida
 
 **Orchestrator**
 
-Función que asume un Member agente en un Project para coordinar su trabajo, elegir el procedimiento aplicable y delegar las intervenciones de cada etapa. Hay uno por Project y solo usa el contexto de ese Project.
+Función que asume un Member agente en un Project para coordinar su trabajo, elegir el procedimiento aplicable y delegar las intervenciones de cada etapa. Hay uno por Project, aunque una misma Bot Persona puede serlo de varios; en cada intervención solo usa el contexto de un Project.
 _Evitar_ «rol de orquestador».
 
 **Executor**
