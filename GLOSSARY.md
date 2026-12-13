@@ -36,6 +36,10 @@ _Evitar_ «administrador» o «Gestor» para referirse a esta autoridad, que no 
 Identidad de un Member agente, con nombre, instrucciones, Especialidades que puede asumir y un modelo por defecto. Sus acciones se le atribuyen siempre a ella.
 _Evitar_ «bot» o «modelo» para referirse a la identidad de un agente.
 
+**Responsable de una Bot Persona**
+
+Persona que supervisa a una Bot Persona en un Project y recibe los avisos que requieren su atención. Una misma Bot Persona puede tener distintos responsables en cada Project.
+
 **Cliente**
 
 Organización externa para la que la Organization trabaja en uno o varios Projects.
@@ -55,7 +59,7 @@ Recurso versionado y reutilizable que publica la Organization, como un Workflow 
 
 **Solicitud**
 
-Necesidad o reporte recibido para su evaluación. Termina descartada, agrupada en un Work Item existente o convertida en uno nuevo; nada de ello autoriza su ejecución.
+Necesidad o reporte recibido para su evaluación, con una conversación propia en la cola de triage si requiere aclaraciones. Termina descartada, agrupada en un Work Item existente o convertida en uno nuevo. Ninguno de estos desenlaces autoriza la ejecución.
 
 **Vía de entrada**
 
@@ -209,12 +213,64 @@ _Evitar_ «canal» para una Vía de entrada o para una vista que agrega asuntos 
 
 **Thread**
 
-Conversación formada por un Message raíz de un Channel y sus respuestas, en un solo nivel. Es de trabajo cuando está vinculado a un Work Item o a una Task, y de conversación cuando lo abre un Member.
+Conversación formada por un Message raíz de un Channel y sus respuestas, todas directamente vinculadas a la raíz.
 _Evitar_ «mensaje suelto»: todo mensaje de primer nivel abre un Thread.
+
+**Thread de trabajo**
+
+Thread que nace con un Work Item o una Task y sigue su estado. Cada Task conserva su Thread al cambiar de Work Item.
+
+**Resultado de etapa**
+
+Registro de lo que produjo una etapa, quién intervino y qué artefactos y Evidencia respaldan el resultado. Cuando hay varios intentos, cada Run conserva su propio resultado en el Thread de trabajo.
+
+**Thread de conversación**
+
+Thread que abre un Member por iniciativa propia. Conserva su identidad y sus permisos de origen aunque se vincule a trabajo existente o dé lugar a una Solicitud.
 
 **Message**
 
 Aportación atribuida a un Member dentro de un Thread, como raíz o como respuesta. Conserva sus versiones; al retirarse deja constancia en lugar de desaparecer.
+
+**Intención de un Message**
+
+Indicación explícita de lo que se espera del destinatario. ESF puede inferirla y el autor puede corregirla.
+
+**Mención**
+
+Referencia a un Member para llamar su atención sobre un Message. Puede acompañar cualquier Intención y por sí sola no solicita una respuesta ni asigna trabajo.
+
+**Consulta**
+
+Pregunta de solo lectura que el Orchestrator coordina con un agente del Project. Puede hacerse antes de autorizar una Task y no inicia un Run de implementación.
+
+**Delegación**
+
+Petición de que un Executor realice una intervención. El Executor puede declinarla con motivo y solo el Orchestrator puede asignar la Task.
+_Evitar_ «Asignación» para la petición y «Autoridad delegada» para el encargo de trabajo.
+
+**Confirmación de recepción**
+
+Message con el que el destinatario indica que recibió una petición.
+_Evitar_ «confirmación» a secas cuando pueda confundirse con una decisión.
+
+**Turno**
+
+Intervención que el Orchestrator pide a uno o varios participantes de un Thread para responder a una pregunta o entregar un resultado. Las respuestas pueden darse en paralelo o en secuencia.
+
+**Ronda de debate**
+
+Conjunto de Turnos que el Orchestrator coordina para contrastar propuestas antes de sintetizar acuerdos y desacuerdos.
+_Evitar_ confundirla con una ronda de corrección tras una Devolución.
+
+**Pregunta bloqueante**
+
+Pregunta cuya respuesta necesita el Executor para continuar su intervención. Si requiere una respuesta humana, da lugar a un Asunto de atención.
+
+**Presencia de un agente**
+
+Estado que muestra el Agent Board sobre la disponibilidad del agente para participar en el Project. «Desconectado» indica pérdida de comunicación con el agente y «Inactivo» indica que su identidad está deshabilitada.
+_Evitar_ deducir el estado de un Run a partir de la presencia del agente.
 
 **Bandeja**
 
@@ -244,7 +300,7 @@ _Evitar_ «check» en textos para personas.
 
 **Consejo de revisión**
 
-Tres Revisiones independientes de la misma Task con modelos distintos. Un hallazgo bloqueante de cualquiera de ellas la rechaza.
+Tres Revisiones independientes de la misma Task con modelos distintos, en paralelo y con los veredictos reservados hasta reunir los tres. Un hallazgo bloqueante de cualquiera de ellas la rechaza.
 _Evitar_ «council».
 
 **Matriz de verificación**
