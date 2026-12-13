@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>PROTOTIPO · Agent Board · canales e hilos</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  PROTOTIPO DESECHABLE. No es código de producto.
+  Pregunta: Agent Board · ¿Cómo se trabaja en la vista de canales e hilos del MVP? (issue #43 del mapa #20)
+  Plan: tres variantes de escritorio del Agent Board en una sola página, conmutables con ?variant=A|B|C
+  y con la barra flotante (o ← →). Datos ficticios en memoria; nada se guarda ni se envía.
+    A · Árbol por etapas   (inspirado en Vercel Board: fábrica → proyecto → Work Item → Task → etapa)
+    B · Canal e hilo lateral (inspirado en Slack: canal central, hilo a la derecha, Bandeja)
+    C · Bandeja de decisiones (todo se ordena por quién debe actuar y qué evidencia consultar)
+  Abrir el archivo con doble clic. ?user=carlos|lucia cambia la persona.
+-->
+<style>
+:root{
+  --bg:#111214;--panel:#17181b;--panel2:#1d1f23;--line:#2a2c31;--text:#e6e6e8;--mute:#9a9ca3;--dim:#6c6e75;
+  --me:#f5a524;--agent:#5b8def;--ext:#b07cf0;--ok:#3fb27f;--bad:#e5484d;--human:#e0b25b;--off:#7a7d85;
+  --mention:#3a2e12;--accent:#4c7dff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:#44474e}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{border-color:#6b2a2c;color:#ffb3b5}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.link{background:none;border:none;padding:0;color:#8fb0ff}
+select,input,textarea{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+textarea{width:100%;resize:vertical;min-height:56px}
+a{color:#8fb0ff;text-decoration:none}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.topbar{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.topbar .brand{font-weight:700;display:flex;gap:8px;align-items:center}
+.tabs{display:flex;gap:4px}
+.tabs button{background:none;border:none;color:var(--mute);padding:4px 10px;border-radius:6px}
+.tabs button.on{background:var(--panel2);color:var(--text)}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;color:var(--mute);white-space:nowrap}
+.pill.me{border-color:var(--me);color:var(--me)}
+.pill.agent{border-color:var(--agent);color:#a9c1ff}
+.pill.ext{border-color:var(--ext);color:#d6b8ff}
+.pill.human{border-color:var(--human);color:var(--human)}
+.pill.ok{border-color:#2d6b50;color:#7fd8ac}
+.pill.bad{border-color:#7a2b2e;color:#ff9a9d}
+.pill.off{border-color:#555;color:#aaa}
+.pill.proj{border-color:#3b3f47;color:#c8cad0}
+.badge{background:var(--me);color:#111;border-radius:999px;font-size:11px;font-weight:700;padding:0 6px;min-width:18px;text-align:center}
+.badge.grey{background:#3a3c42;color:#ddd}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--off)}
+.dot.Disponible{background:var(--ok)}.dot.Trabajando{background:var(--agent)}.dot.Esperando{background:var(--human)}
+.dot.Pausado{background:#888}.dot.Desconectado{background:var(--bad)}.dot.Inactivo{background:#444}
+.live{animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.cols{display:grid;min-height:0;height:100%}
+.col{min-height:0;overflow:auto;border-right:1px solid var(--line)}
+.col:last-child{border-right:none}
+.side{background:var(--panel);padding:10px 8px}
+.side h4{margin:14px 8px 4px;font-size:11px;letter-spacing:.06em;color:var(--dim);text-transform:uppercase}
+.side .item{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;cursor:pointer;color:#cfd0d4}
+.side .item:hover{background:var(--panel2)}
+.side .item.on{background:#26292f;color:#fff}
+.side .item .sub{color:var(--dim);font-size:12px}
+.side .item .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.indent1{padding-left:20px!important}.indent2{padding-left:34px!important}.indent3{padding-left:50px!important}
+.hdr{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px}
+.hdr .title{font-weight:700;font-size:15px}
+.hdr .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.msgs{padding:8px 16px 16px}
+.msg{display:grid;grid-template-columns:32px 1fr;gap:10px;padding:8px 6px;border-radius:8px}
+.msg:hover{background:#15161a}
+.msg.hl{background:#2a2412;outline:1px solid #5b4a1c}
+.msg.ctxdim{opacity:.55}
+.av{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:12px;color:#111;position:relative;cursor:pointer}
+.av .dot{position:absolute;right:-3px;bottom:-3px;border:2px solid var(--bg)}
+.who{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.who b{cursor:pointer}
+.tag{font-size:10px;border:1px solid #444;border-radius:4px;padding:0 4px;color:#bbb;letter-spacing:.04em}
+.time{color:var(--dim);font-size:12px}
+.body{margin-top:2px;white-space:pre-wrap}
+.mention{background:var(--mention);color:#ffcf6e;border-radius:4px;padding:0 3px;cursor:pointer}
+.mention.agent{background:#1b2742;color:#a9c1ff}
+.mention.dead{background:none;color:var(--mute)}
+.ref{border:1px dashed #555;border-radius:4px;padding:0 4px;cursor:pointer;color:#c8d6ff}
+.ref.opaque{color:var(--mute);cursor:default;font-style:italic}
+.result{border:1px solid var(--line);border-left:3px solid var(--agent);border-radius:8px;padding:8px 10px;margin-top:6px;background:var(--panel)}
+.result.old{border-left-color:#555}
+.result.cur{border-left-color:var(--ok)}
+.result .kv{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.decision{border:1px solid #5b4a1c;background:#1f1a0d;border-radius:8px;padding:8px 10px;margin-top:6px}
+.event{color:var(--mute);font-size:13px;padding:4px 6px 4px 48px}
+.ghline{font-size:11px;color:var(--dim);margin-top:3px}
+.ghline.pending{color:var(--human)}
+.ghline.unsent{color:var(--bad)}
+.asunto{margin:10px 16px;border:1px solid var(--me);border-radius:10px;background:#1d1708;padding:10px 12px}
+.asunto.ext{border-color:var(--ext);background:#1a1324}
+.asunto.done{border-color:#2d6b50;background:#0f1d16}
+.asunto h5{margin:0 0 4px;font-size:13px}
+.asunto .opts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.composer{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px}
+.composer .row{display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--dim);font-size:12px}
+.ctx{padding:12px 14px;background:var(--panel)}
+.ctx h4{margin:14px 0 6px;font-size:11px;letter-spacing:.06em;color:var(--dim);text-transform:uppercase}
+.ctx h4:first-child{margin-top:0}
+.ctx .line{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #26282d}
+.ctx .line span:first-child{color:var(--mute)}
+.attempt{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:6px 0;font-size:13px}
+.attempt.cur{border-color:#2d6b50}
+.feed .root{border-bottom:1px solid #202227;padding:6px 0;cursor:pointer}
+.feed .root:hover{background:#141518}
+.summary{display:flex;gap:8px;align-items:center;margin-left:48px;font-size:12px;color:#8fb0ff}
+.summary .time{color:var(--dim)}
+.list .row{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:8px 12px;border-bottom:1px solid #202227;cursor:pointer}
+.list .row:hover{background:#15161a}
+.list .row.on{background:#1f2228}
+.list .row .t{font-weight:600}
+.list .row .s{grid-column:1/3;color:var(--mute);font-size:12.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.list .row.unread .t::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--me);margin-right:6px;vertical-align:middle}
+.grouph{padding:10px 12px 4px;font-size:11px;letter-spacing:.06em;color:var(--dim);text-transform:uppercase;display:flex;justify-content:space-between}
+.filters{display:flex;gap:4px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
+.filters button{font-size:12px;padding:2px 8px;border-radius:999px}
+.filters button.on{background:#2b3550;border-color:#4c7dff}
+.banner{padding:6px 14px;background:#3a1416;color:#ffb3b5;border-bottom:1px solid #6b2a2c;font-size:13px}
+.banner.okb{background:#0f2a1d;color:#9be2bd;border-color:#2d6b50}
+.back{margin:8px 16px 0;font-size:12.5px}
+.empty{color:var(--dim);padding:24px;text-align:center}
+.drawer{position:fixed;top:0;right:0;width:400px;height:100vh;background:var(--panel);border-left:1px solid var(--line);z-index:20;overflow:auto;box-shadow:-20px 0 40px #0008;padding:14px}
+.agents{padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel)}
+.card .line{display:flex;justify-content:space-between;gap:8px;padding:2px 0;font-size:13px}
+.card .line span:first-child{color:var(--mute)}
+.notice{color:var(--mute);font-size:12.5px;font-style:italic}
+.popover{position:absolute;top:44px;right:120px;width:420px;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:15;box-shadow:0 20px 40px #0009}
+/* barra de prototipo: deliberadamente ajena al diseño */
+#proto-bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:8px;background:#fff;color:#111;border-radius:999px;padding:6px 10px;box-shadow:0 6px 24px #000a;font:600 13px system-ui}
+#proto-bar button{background:#111;color:#fff;border:none;border-radius:999px;padding:3px 10px}
+#proto-bar select{background:#eee;color:#111;border:none;border-radius:999px}
+#proto-bar label{display:flex;gap:4px;align-items:center;font-weight:500}
+#guide{position:fixed;left:12px;bottom:12px;z-index:40;width:340px;max-height:60vh;overflow:auto;background:#fffbe6;color:#222;border-radius:10px;box-shadow:0 6px 24px #000a;font-size:12.5px}
+#guide h3{margin:0;padding:8px 10px;font-size:13px;display:flex;justify-content:space-between;cursor:pointer;background:#ffe9a3;border-radius:10px 10px 0 0}
+#guide ol{margin:6px 0;padding:0 10px 4px 28px}
+#guide li{margin:4px 0}
+#guide li button{background:#222;color:#fff;border:none;padding:0 6px;font-size:11px;border-radius:4px;margin-left:4px}
+#guide li.done{color:#888;text-decoration:line-through}
+#statebox{cursor:pointer;position:fixed;right:12px;bottom:12px;z-index:40;background:#fff;color:#222;font:11px/1.35 ui-monospace,monospace;border-radius:8px;padding:6px 8px;max-width:300px;box-shadow:0 6px 24px #000a;white-space:pre-wrap}
+.toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:#22252b;border:1px solid #3b3f47;padding:8px 14px;border-radius:8px;z-index:60}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="proto-bar"></div>
+<div id="guide"></div>
+<div id="statebox"></div>
+<script>
+/* ===================== DATOS FICTICIOS ===================== */
+const PROJECTS = {
+  VE:{id:'VE',name:'Ventanilla',channel:'ventanilla',repo:'org-ficticia/ventanilla'},
+  MA:{id:'MA',name:'Marea',channel:'marea',repo:'org-ficticia/marea'},
+};
+const ORG_CHANNELS = [
+  {id:'architecture',name:'architecture',desc:'Estándares y decisiones transversales'},
+  {id:'factory-improvements',name:'factory-improvements',desc:'Mejoras de la propia fábrica'},
+];
+const VIEWS = [
+  {id:'human-approvals',name:'human-approvals',desc:'Vista de la Cola de atención'},
+  {id:'incidents',name:'incidents',desc:'Runs detenidos o fallidos y Entornos inaccesibles'},
+];
+const USERS = {
+  carlos:{id:'carlos',name:'Carlos',ini:'CA',color:'#f5a524',kind:'human',access:{VE:'Gestor',MA:'Gestor'}},
+  lucia:{id:'lucia',name:'Lucía',ini:'LU',color:'#ef8fb4',kind:'human',access:{VE:'Colaborador'}},
+};
+const AGENTS = {
+  atlas:{id:'atlas',name:'Atlas',ini:'AT',color:'#7fb2ff',esp:'Orchestrator',role:'Gestor',access:['VE','MA'],harness:'— (coordinación mecánica en el piloto)',entorno:'—',presence:'Disponible',last:'hace 20 s',resp:{VE:'carlos',MA:'carlos'}},
+  clef:{id:'clef',name:'Clef',ini:'CL',color:'#79d2c0',esp:'Build',role:'Colaborador',access:['VE','MA'],harness:'Claude · claude-opus-5-5 · alto',entorno:'escritorio-carlos',presence:'Trabajando',last:'hace 40 s',resp:{VE:'carlos',MA:'carlos'}},
+  pino:{id:'pino',name:'Pino',ini:'PI',color:'#b7e07a',esp:'Build',role:'Colaborador',access:['VE'],harness:'Codex · gpt-5.5 · medio',entorno:'escritorio-carlos',presence:'Esperando',last:'hace 6 min',resp:{VE:'carlos'}},
+  lumen:{id:'lumen',name:'Lumen',ini:'LM',color:'#c9a6ff',esp:'Revisión',role:'Colaborador',access:['VE','MA'],harness:'Codex · gpt-5.5 · alto',entorno:'escritorio-carlos',presence:'Trabajando',last:'hace 1 min',resp:{VE:'carlos',MA:'carlos'}},
+  bruma:{id:'bruma',name:'Bruma',ini:'BR',color:'#9aa3b5',esp:'Build',role:'Colaborador',access:['VE'],harness:'Claude · claude-sonnet-5-5 · medio',entorno:'mini-oficina (Tailscale)',presence:'Desconectado',last:'hace 32 min',resp:{VE:'carlos'}},
+  vera:{id:'vera',name:'Vera',ini:'VE',color:'#ffd27a',esp:'Verificación',role:'Colaborador',access:['VE','MA'],harness:'Claude · claude-sonnet-5-5 · medio',entorno:'escritorio-carlos',presence:'Disponible',last:'hace 25 min',resp:{VE:'carlos',MA:'carlos'}},
+};
+// Runs activos (la carga de cada agente se deriva de aquí, filtrada por acceso)
+const RUNS = [
+  {id:'R-314',agent:'clef',scope:'VE',thread:'t3',task:'VE-021.2',etapa:'Build',n:1,state:'Esperando respuesta',exec:'T3 · hilo 9c4d',since:'18 min'},
+  {id:'R-322',agent:'clef',scope:'MA',thread:'t9',task:'MA-015.1',etapa:'Build',n:2,state:'Trabajando',exec:'T3 · hilo 2be1',since:'4 min'},
+  {id:'R-318',agent:'lumen',scope:'VE',thread:'t2',task:'VE-021.1',etapa:'Revisión',n:1,state:'Trabajando',exec:'T3 · hilo 51aa',since:'7 min'},
+  {id:'R-309',agent:'bruma',scope:'VE',thread:'t4',task:'VE-022.1',etapa:'Build',n:1,state:'Dudoso: sin comunicación',exec:'T3 · hilo 0f7e',since:'41 min'},
+  {id:'R-320',agent:'pino',scope:'VE',thread:'t5',task:'VE-023.1',etapa:'Build',n:1,state:'Esperando en T3 (secreto)',exec:'T3 · hilo 6d02',since:'12 min'},
+  {id:'R-325',agent:'lumen',scope:'MA',thread:'t8',task:'MA-014.2',etapa:'Revisión',n:1,state:'Trabajando',exec:'T3 · hilo 77c3',since:'2 min'},
+];
+
+let MID = 100;
+const M = (author,at,text,o={}) => Object.assign({id:'m'+(MID++),author,at,text,intent:'Comentario',gh:null},o);
+const E = (at,text,o={}) => Object.assign({id:'m'+(MID++),author:'_event',at,text,intent:'Evento'},o);
+
+const THREADS = [
+ {id:'t1',kind:'work',level:'wi',scope:'VE',ref:'VE-021',title:'Exportar a Excel con filtros',status:'En curso',
+  issue:'sin issue padre (no hay Spec)',pr:'#118',sha:'9b04d17',ci:'verde en 9b04d17',children:['t2','t3'],subscribed:['carlos','lucia'],muted:[],
+  messages:[
+   E('09:02','Work Item creado desde la Solicitud SOL-88 · 2 Tasks · un PR'),
+   M('lucia','09:15','Propongo exportar solo lo que se ve en pantalla.',{stage:'Arquitectura',gh:'esf'}),
+   M('carlos','09:21','Respetar los filtros activos al exportar. Aplica a {{VE-021.1}} y {{VE-021.2}}.',{intent:'Decisión',stage:'Arquitectura',decision:true,gh:'ok',ghNote:'publicada íntegra en #112 y #113'}),
+  ]},
+ {id:'t2',kind:'work',level:'task',parent:'t1',scope:'VE',ref:'VE-021.1',title:'Generar el archivo',status:'En revisión',stage:'Calidad',
+  issue:'#112',pr:'#118',sha:'9b04d17',ci:'verde en 9b04d17',activeRun:'R-318',subscribed:['carlos','lucia'],muted:[],
+  attempts:[
+   {run:'Build 1',agent:'clef',sha:'a1f3c2e',ci:'roja',outcome:'Devolución',cur:false,exec:'T3 · hilo 4a1e'},
+   {run:'Build 2',agent:'clef',sha:'9b04d17',ci:'verde',outcome:'Evidencia vigente',cur:true,exec:'T3 · hilo 8b20'},
+   {run:'Revisión 1',agent:'lumen',sha:'9b04d17',ci:'—',outcome:'en curso',cur:true,exec:'T3 · hilo 51aa'},
+  ],
+  messages:[
+   E('09:40','Atlas asignó la Task a Clef · Build 1 · Claude · claude-opus-5-5 · alto · escritorio-carlos',{stage:'Implementación'}),
+   M('clef','10:12','Archivo generado. La CI falla en 3 pruebas de fechas (zona horaria).',{intent:'Resultado',stage:'Implementación',gh:'ok',
+     result:{etapa:'Build',run:'Build 1',sha:'a1f3c2e',ci:'roja',outcome:'Devolución',cur:false,exec:'T3 · hilo 4a1e'}}),
+   E('10:13','Devolución automática 1 de 2 · nuevo Run con contexto nuevo: recibe el hallazgo, no la transcripción',{stage:'Implementación'}),
+   M('clef','10:41','Fechas corregidas: se formatean en ISO 8601 con la zona de la sucursal.',{intent:'Resultado',stage:'Implementación',gh:'ok',
+     result:{etapa:'Build',run:'Build 2',sha:'9b04d17',ci:'verde',outcome:'Evidencia vigente',cur:true,exec:'T3 · hilo 8b20'}}),
+   M('lucia','10:55','Probé el archivo con 5 000 filas y abre bien en Excel.',{gh:'from',ghNote:'desde GitHub · comentario en #112'}),
+   M('lumen','11:02','Revisión independiente en curso sobre 9b04d17. Veredicto al terminar.',{intent:'Comentario',stage:'Calidad',gh:'ok'}),
+  ]},
+ {id:'t3',kind:'work',level:'task',parent:'t1',scope:'VE',ref:'VE-021.2',title:'Aplicar filtros',status:'Bloqueada por una pregunta',stage:'Implementación',
+  issue:'#113',pr:'#118',sha:'9b04d17',ci:'—',activeRun:'R-314',subscribed:['carlos'],muted:[],
+  attempts:[{run:'Build 1',agent:'clef',sha:'—',ci:'—',outcome:'en curso · esperando respuesta',cur:true,exec:'T3 · hilo 9c4d'}],
+  messages:[
+   E('10:50','Atlas asignó la Task a Clef · Build 1',{stage:'Implementación'}),
+   M('clef','11:04','@Carlos El filtro «Hoy» ¿se calcula con la zona horaria de la sucursal o con UTC? El resto de filtros sigue avanzando; solo «Hoy» está detenido.',{intent:'Pregunta bloqueante',stage:'Implementación',gh:'ok',mentions:['carlos']}),
+   M('atlas','11:04','No hay una decisión vigente que lo cubra. La decisión común de #architecture sobre fechas no habla de «Hoy». Abro un Asunto de atención para los Gestores de Ventanilla.',{stage:'Implementación',gh:'ok'}),
+  ]},
+ {id:'t4',kind:'work',level:'task',scope:'VE',ref:'VE-022.1',title:'Cuadre de caja',status:'En curso · Run dudoso',stage:'Implementación',
+  issue:'#120',pr:'—',sha:'—',ci:'—',activeRun:'R-309',subscribed:['carlos'],muted:[],
+  attempts:[{run:'Build 1',agent:'bruma',sha:'—',ci:'—',outcome:'dudoso: sin comunicación',cur:true,exec:'T3 · hilo 0f7e'}],
+  messages:[
+   E('10:20','Atlas asignó la Task a Bruma · Build 1 · Claude · claude-sonnet-5-5 · medio · mini-oficina (Tailscale)',{stage:'Implementación'}),
+   M('bruma','10:24','Empiezo por el cálculo de diferencias de efectivo.',{stage:'Implementación',gh:'ok'}),
+   M('atlas','10:56','Perdí comunicación con Bruma. El Entorno mini-oficina no responde por Tailscale desde hace 32 min. Conservo la Asignación y no lanzo un sustituto mientras el Run siga dudoso.',{intent:'Bloqueo',stage:'Implementación',gh:'ok',alert:true}),
+  ]},
+ {id:'t5',kind:'work',level:'task',scope:'VE',ref:'VE-023.1',title:'Cobro con tarjeta en caja',status:'En curso · esperando en T3',stage:'Implementación',
+  issue:'#124',pr:'—',sha:'—',ci:'—',activeRun:'R-320',subscribed:['carlos'],muted:[],
+  attempts:[{run:'Build 1',agent:'pino',sha:'—',ci:'—',outcome:'esperando en T3',cur:true,exec:'T3 · hilo 6d02'}],
+  messages:[
+   M('pino','11:10','Necesito la clave de pruebas del proveedor de pagos. Solo puede introducirse en T3.',{intent:'Bloqueo',stage:'Implementación',gh:'ok'}),
+   M('atlas','11:10','Es una Intervención externa: el secreto se introduce en T3, nunca en ESF. El Run sigue en building con el motivo «esperando en T3».',{stage:'Implementación',gh:'ok'}),
+  ]},
+ {id:'t6',kind:'conv',scope:'VE',title:'¿Los tickets de devolución también salen en el Excel?',links:['VE-021'],author:'lucia',subscribed:['lucia'],muted:[],resolved:null,
+  messages:[M('lucia','11:20','¿Los tickets de devolución también deben salir en el Excel? En la tienda los piden separados.')]},
+ {id:'t7',kind:'conv',scope:'VE',title:'Ideas para el reporte de cierre de mes',links:[],author:'carlos',subscribed:['carlos','lucia'],muted:[],resolved:{by:'lucia',at:'ayer 18:02'},
+  messages:[M('carlos','ayer 17:30','¿Qué debería traer el reporte de cierre de mes?'),M('lucia','ayer 17:58','Ventas por medio de pago y diferencias de caja. Lo paso a Solicitud.')]},
+ {id:'t8',kind:'work',level:'wi',scope:'MA',ref:'MA-014',title:'Rutas de reparto por zona',status:'Verificado · esperando decisión',
+  issue:'#50 (issue padre, hay Spec)',pr:'#57',sha:'4c2e9aa',ci:'verde en 4c2e9aa',children:[],subscribed:['carlos'],muted:[],
+  tasksStatic:[{ref:'MA-014.1',title:'Calcular zonas',status:'aceptada en 4c2e9aa'},{ref:'MA-014.2',title:'Asignar repartidor',status:'verificada'}],
+  messages:[
+   M('vera','11:30','Matriz de verificación completa: 6 de 6 criterios con Evidencia en 4c2e9aa.',{intent:'Resultado',stage:'Calidad',gh:'ok',
+     result:{etapa:'Verificación',run:'Verificación 1',sha:'4c2e9aa',ci:'verde',outcome:'PR verificado',cur:true,exec:'T3 · hilo 3a90'}}),
+   M('atlas','11:31','@Carlos El PR #57 está verificado en 4c2e9aa. Falta la decisión humana: Aprobar PR.',{stage:'Calidad',gh:'ok',mentions:['carlos']}),
+  ]},
+ {id:'t9',kind:'work',level:'task',scope:'MA',ref:'MA-015.1',title:'Importar pedidos desde CSV',status:'En curso · corrección',stage:'Implementación',
+  issue:'#61',pr:'#63',sha:'77d0b1e',ci:'roja en 77d0b1e',activeRun:'R-322',subscribed:['carlos'],muted:[],
+  attempts:[
+   {run:'Build 1',agent:'clef',sha:'77d0b1e',ci:'roja',outcome:'Devolución',cur:false,exec:'T3 · hilo 1c08'},
+   {run:'Build 2',agent:'clef',sha:'—',ci:'—',outcome:'en curso',cur:true,exec:'T3 · hilo 2be1'},
+  ],
+  messages:[
+   M('clef','10:58','Importación lista. La CI falla en import_test: un CSV con separador «;» rompe el parser.',{intent:'Resultado',stage:'Implementación',gh:'ok',
+     result:{etapa:'Build',run:'Build 1',sha:'77d0b1e',ci:'roja',outcome:'Devolución',cur:false,exec:'T3 · hilo 1c08'}}),
+   E('10:59','Devolución automática 1 de 2 · Atlas lanzó Build 2 con el hallazgo. Nadie tiene que decidir nada.',{stage:'Implementación'}),
+  ]},
+ {id:'t10',kind:'conv',scope:'MA',title:'¿Juntamos MA-015 y MA-016 en un PR?',links:['MA-015'],author:'carlos',subscribed:['carlos'],muted:[],resolved:null,
+  messages:[M('carlos','10:30','@Atlas ¿conviene juntar MA-015 y MA-016 en un solo PR?',{mentions:['atlas']}),
+            M('atlas','10:31','No: son Work Items distintos y cada uno tiene su PR. Puedo ordenar MA-016 detrás de MA-015 si lo autoriza un Gestor.',{intent:'Propuesta'})]},
+ {id:'t11',kind:'conv',scope:'ORG',channel:'architecture',title:'Formato común de fechas en exportaciones',links:[],author:'carlos',subscribed:['carlos','lucia'],muted:[],resolved:null,
+  messages:[M('carlos','09:50','Formato común: ISO 8601 con la zona de la sucursal. Origen: {{VE-021.1}} y {{MA-015.1}}.',{gh:'disc',ghNote:'Discussions · categoría architecture'}),
+            M('lucia','10:05','De acuerdo para Ventanilla.',{gh:'disc'})]},
+ {id:'t12',kind:'conv',scope:'ORG',channel:'factory-improvements',title:'Subir a 3 las Devoluciones automáticas',links:[],author:'carlos',subscribed:['carlos'],muted:[],resolved:null,
+  messages:[M('carlos','ayer 16:00','Propuesta: subir a 3 las Devoluciones automáticas. Borrador: Workflow v1.3 (sin publicar).',{gh:'disc'})]},
+];
+const ASUNTOS = [
+ {id:'a1',thread:'t3',scope:'VE',kind:'question',title:'Pregunta bloqueante de Clef',motive:'«Hoy» ¿zona de la sucursal o UTC? Sin decisión vigente que lo cubra.',state:'open'},
+ {id:'a2',thread:'t4',scope:'VE',kind:'doubtful',title:'Run dudoso: Bruma sin comunicación',motive:'32 min sin comunicación; el Entorno mini-oficina no responde. Nunca se lanza un sustituto mientras siga dudoso.',state:'open'},
+ {id:'a3',thread:'t5',scope:'VE',kind:'external',title:'Intervención externa: secreto en T3',motive:'Pino espera la clave de pruebas del proveedor de pagos. Se introduce en T3.',state:'open',ext:'idle'},
+ {id:'a4',thread:'t8',scope:'MA',kind:'approve',title:'Aprobar PR #57 en 4c2e9aa',motive:'PR verificado. Aprobar registra la Aceptación de cada Task y la instrucción de merge.',state:'open'},
+];
+const INBOX = [
+ {id:'b1',user:'carlos',thread:'t3',msgIdx:1,kind:'mención',read:false},
+ {id:'b2',user:'carlos',thread:'t10',msgIdx:1,kind:'respuesta',read:false},
+ {id:'b3',user:'carlos',thread:'t11',msgIdx:1,kind:'respuesta',read:false},
+ {id:'b4',user:'carlos',thread:'t8',msgIdx:1,kind:'mención',read:false},
+ {id:'b5',user:'lucia',thread:'t2',msgIdx:5,kind:'respuesta',read:false},
+ {id:'b6',user:'lucia',thread:'t11',msgIdx:0,kind:'mención',read:true},
+];
+
+/* ===================== ESTADO ===================== */
+const qs = new URLSearchParams(location.search);
+const S = {
+  variant:['A','B','C'].includes(qs.get('variant'))?qs.get('variant'):'A',
+  user:USERS[qs.get('user')]?qs.get('user'):'carlos',
+  scope:'ALL', tab:'board', loc:{kind:'view',id:'human-approvals'}, hist:[], hl:null,
+  online:true, queue:[], drafts:{}, stage:null, filter:'todo', cfilter:'todo', drawer:null,
+  expanded:{}, showAll:{}, popover:false, toast:null, guideOpen:false, stateOpen:false, done:{},
+};
+const VARIANT_NAMES = {A:'Árbol por etapas',B:'Canal e hilo lateral',C:'Bandeja de decisiones'};
+
+/* ===================== REGLAS ===================== */
+const me = () => USERS[S.user];
+const roleIn = scope => me().access[scope];
+const canSee = scope => scope==='ORG' || !!roleIn(scope);
+const canPost = th => th.scope==='ORG' ? true : ['Colaborador','Gestor'].includes(roleIn(th.scope));
+const canDecide = scope => roleIn(scope)==='Gestor';
+const inScope = scope => S.scope==='ALL' || scope===S.scope || scope==='ORG';
+const T = id => THREADS.find(t=>t.id===id);
+const byRef = ref => THREADS.find(t=>t.ref===ref) || THREADS.find(t=>t.ref && t.ref.startsWith(ref+'.'));
+const actor = id => USERS[id]||AGENTS[id];
+const openAsunto = th => ASUNTOS.find(a=>a.thread===th.id && a.state!=='done');
+const visibleThreads = () => THREADS.filter(t=>canSee(t.scope));
+const chanOf = th => th.scope==='ORG' ? th.channel : PROJECTS[th.scope].channel;
+const projTag = scope => scope==='ORG' ? '<span class="pill proj">Organization</span>' : `<span class="pill proj">${PROJECTS[scope].name}</span>`;
+const myInbox = () => INBOX.filter(b=>b.user===S.user && canSee(T(b.thread).scope));
+const myQueue = () => ASUNTOS.filter(a=>a.state!=='done' && canSee(a.scope) && canDecide(a.scope));
+const runOf = th => RUNS.find(r=>r.id===th.activeRun);
+
+function whoActs(th){
+  const a = openAsunto(th);
+  if(a){
+    if(a.kind==='external') return canDecide(th.scope)
+      ? {cls:'ext',label: a.ext==='waiting'?'Esperando en T3 · tú':'Intervención en T3', who:'Tú, fuera de ESF (T3)'}
+      : {cls:'human',label:'Esperando a un Gestor (en T3)', who:'Un Gestor, fuera de ESF (T3)'};
+    if(canDecide(th.scope)) return {cls:'me',label:'Tú decides',who:'Tú (Gestor)'};
+    return {cls:'human',label:'Esperando a un Gestor',who:'Un Gestor del Project'};
+  }
+  if(th.kind==='work'){
+    const r = runOf(th);
+    if(r && th.status!=='Integrada'){ const ag=AGENTS[r.agent]; return {cls:'agent',label:`${ag.name} trabajando`,who:`${ag.name} (agente)`}; }
+    return {cls:'off',label:th.status,who:'Nadie por ahora'};
+  }
+  if(th.resolved) return {cls:'ok',label:'Resuelto',who:'Nadie'};
+  if(th.messages.every(m=>m.author===th.author)) return {cls:'human',label:'Sin respuesta',who:'Cualquier Colaborador'};
+  return {cls:'off',label:'Conversación abierta',who:'Quien participe'};
+}
+function evidenceOf(th){
+  const ev=[];
+  if(th.kind!=='work') return ev;
+  if(th.id==='t4') ev.push(['Última comunicación de Bruma','hace 32 min'],['Entorno mini-oficina','inaccesible por Tailscale'],['Execution Thread','T3 · hilo 0f7e (Abrir en T3 deshabilitado)']);
+  if(th.id==='t9') ev.push(['CI de 77d0b1e','roja · import_test'],['Devolución','automática 1 de 2'],['Build 2','en curso hace 4 min']);
+  if(th.id==='t2') ev.push(['CI de 9b04d17','verde · vigente'],['Build 1 (a1f3c2e)','CI roja · histórico'],['Revisión','Lumen, en curso']);
+  if(th.id==='t3') ev.push(['Pregunta bloqueante','Clef · 11:04'],['Decisión relacionada','VE-021 · respetar filtros activos']);
+  if(th.id==='t5') ev.push(['Execution Thread','T3 · hilo 6d02 · espera un secreto']);
+  if(th.id==='t8') ev.push(['Matriz de verificación','6/6 en 4c2e9aa'],['CI de 4c2e9aa','verde'],['Cabeza del PR','4c2e9aa']);
+  return ev;
+}
+
+/* ===================== ACCIONES ===================== */
+function go(loc,{push=true,hl=null}={}){
+  if(push && S.loc) S.hist.push({loc:S.loc,scope:S.scope,tab:S.tab});
+  S.loc=loc; S.tab='board'; S.hl=hl; S.stage=null; S.popover=false;
+  if(loc.kind==='thread'){ INBOX.forEach(b=>{ if(b.user===S.user && b.thread===loc.id) b.read=true; }); }
+  render(true);
+}
+function back(){ const h=S.hist.pop(); if(!h) return; S.loc=h.loc; S.scope=h.scope; S.tab=h.tab; S.hl=null; render(true); }
+function openThread(id,msgId){
+  const th=T(id);
+  // Leer un hilo es entrar en su Project: la vista global solo muestra avisos
+  if(th.scope!=='ORG') S.scope=th.scope;
+  go({kind:'thread',id},{hl:msgId||null});
+}
+function enterProject(scope,threadId){ S.scope=scope; openThread(threadId); }
+function setScope(v){
+  S.scope=v;
+  const t=S.loc.kind==='thread'?T(S.loc.id):null;
+  if(t && t.scope!=='ORG' && !inScope(t.scope)) S.loc={kind:'view',id:'human-approvals'};
+  if(S.loc.kind==='channel' && PROJECTS[S.loc.id] && !inScope(S.loc.id)) S.loc={kind:'view',id:'human-approvals'};
+  render();
+}
+function toast(t){ S.toast=t; render(); setTimeout(()=>{S.toast=null;render();},2600); }
+function mark(step){ S.done[step]=true; }
+
+function send(threadId){
+  const th=T(threadId); const text=(S.drafts[threadId]||'').trim(); if(!text) return;
+  const mentions=[...text.matchAll(/@(\p{L}+)/gu)].map(x=>x[1].toLowerCase()).map(n=>Object.values({...USERS,...AGENTS}).find(a=>a.name.toLowerCase()===n)).filter(Boolean).map(a=>a.id);
+  const msg=M(S.user,'ahora',text,{mentions, gh: th.kind==='work' ? (S.online?'pending':null) : (th.scope==='ORG'?'disc':null), unsent:!S.online});
+  th.messages.push(msg); S.drafts[threadId]='';
+  if(!th.subscribed.includes(S.user)) th.subscribed.push(S.user);
+  if(th.kind==='conv' && th.resolved){ th.resolved=null; msg.note='La respuesta reabrió la conversación'; }
+  if(!S.online){ S.queue.push({thread:threadId,msg:msg.id}); render(); return; }
+  if(msg.gh==='pending') setTimeout(()=>{msg.gh='ok';render();},1200);
+  agentReplies(th,mentions);
+  render(true);
+}
+function agentReplies(th,mentions){
+  mentions.filter(id=>AGENTS[id]).forEach(id=>{
+    const ag=AGENTS[id];
+    if(th.scope!=='ORG' && !ag.access.includes(th.scope)) return;
+    setTimeout(()=>{
+      if(ag.presence==='Desconectado'){
+        th.messages.push(M('atlas','ahora',`${ag.name} está desconectado desde hace 32 min. Tu mensaje queda en el hilo y lo recibirá al recuperar la comunicación. Si es urgente, decide en el Asunto «Run dudoso».`,{gh:th.kind==='work'?'ok':null}));
+      } else if(id==='atlas'){
+        th.messages.push(M('atlas','ahora','Entendido. Lo registro como Comentario: no cambia el trabajo. Si quieres una acción, usa el botón correspondiente o dímelo como instrucción.',{gh:th.kind==='work'?'ok':null}));
+      } else {
+        th.messages.push(M(id,'ahora',`Consulta (solo lectura): en Build 1 las fechas salían en UTC y la CI comparaba con la hora de la sucursal. En Build 2 uso la zona de la sucursal, como pide la decisión común de #architecture. No cambio nada sin una Asignación.`,{intent:'Consulta',gh:th.kind==='work'?'ok':null}));
+      }
+      mark('clarify'); render(true);
+    },1300);
+  });
+}
+function resolveConv(id){ const th=T(id); th.resolved={by:S.user,at:'ahora'}; render(); }
+function reopenConv(id){ const th=T(id); th.resolved=null; th.messages.push(E('ahora',`${me().name} reabrió la conversación`)); render(true); }
+function toggleSub(id){ const th=T(id); const i=th.subscribed.indexOf(S.user); i>=0?th.subscribed.splice(i,1):th.subscribed.push(S.user); render(); }
+function toggleMute(id){ const th=T(id); const i=th.muted.indexOf(S.user); i>=0?th.muted.splice(i,1):th.muted.push(S.user); render(); }
+
+function decide(aid,opt){
+  const a=ASUNTOS.find(x=>x.id===aid); const th=T(a.thread);
+  if(!S.online){ toast('Sin conexión: ESF no registra decisiones sin conexión.'); return; }
+  if(a.kind==='approve'){
+    if(opt==='approve'){
+      th.messages.push(M(S.user,'ahora','Aprobar PR #57 en 4c2e9aa. Incluye la instrucción de merge.',{intent:'Decisión',decision:true,gh:'ok',ghNote:'publicada en #50'}));
+      th.messages.push(E('ahora','ESF hizo el merge de #57 en 4c2e9aa con la cuenta de GitHub de Carlos · Tasks integradas'));
+      th.status='Integrado'; th.tasksStatic.forEach(t=>t.status='integrada'); RUNS.splice(RUNS.findIndex(r=>r.id==='R-325'),1);
+      a.state='done'; a.outcome='Aprobado por '+me().name; mark('approve');
+    } else {
+      th.messages.push(M(S.user,'ahora','No aprobar: falta revisar el caso de zonas sin repartidor.',{intent:'Decisión',decision:true,gh:'ok'}));
+      a.state='done'; a.outcome='No aprobado por '+me().name; th.status='Devuelto'; mark('approve');
+    }
+  }
+  if(a.kind==='question'){
+    const text=(S.drafts['ans-'+aid]||'').trim()||'Con la zona horaria de la sucursal.';
+    th.messages.push(M(S.user,'ahora',text,{intent:'Decisión',decision:true,gh:'pending'}));
+    th.messages.push(E('ahora','Respuesta entregada al mismo Run por MCP · Clef continúa'));
+    const r=runOf(th); r.state='Trabajando'; th.status='En curso'; a.state='done'; a.outcome='Respondido por '+me().name;
+    setTimeout(()=>{th.messages[th.messages.length-2].gh='ok';render();},1000);
+  }
+  if(a.kind==='doubtful'){
+    if(opt==='wait'){ th.messages.push(E('ahora',`${me().name} eligió Esperar 15 min · el asunto sigue abierto`)); }
+    if(opt==='reconcile'){
+      th.messages.push(E('ahora','Conciliando con T3…')); render(true);
+      setTimeout(()=>{ AGENTS.bruma.presence='Trabajando'; AGENTS.bruma.last='ahora'; const r=runOf(th); r.state='Trabajando';
+        th.messages.push(E('ahora','T3 respondió: el hilo 0f7e sigue vivo y avanzó. Bruma reconectado. Asunto retirado por el resultado observado.'));
+        th.status='En curso'; a.state='done'; a.outcome='Conciliado: Run vivo'; mark('compare'); render(true); },1400);
+      return render(true);
+    }
+    if(opt==='lost'){
+      th.messages.push(M(S.user,'ahora','Dar por perdido el Run de Bruma.',{intent:'Decisión',decision:true,gh:'ok'}));
+      th.messages.push(E('ahora','Run R-309 cerrado como perdido · la Task vuelve a estar lista · Atlas buscará otra Asignación'));
+      RUNS.splice(RUNS.findIndex(r=>r.id==='R-309'),1); th.activeRun=null; th.status='Lista'; a.state='done'; a.outcome='Run dado por perdido'; mark('compare');
+    }
+  }
+  if(a.kind==='external'){
+    if(opt==='open'){ a.ext='waiting'; toast('Se abriría T3 en el hilo 6d02. El asunto queda «esperando en T3».'); }
+    if(opt==='check'){
+      th.messages.push(E('ahora','Comprobando en T3…')); render(true);
+      setTimeout(()=>{ th.messages.push(E('ahora','T3 informa que el hilo 6d02 ya no espera. Asunto retirado por el resultado observado.')); a.state='done'; a.outcome='Resultado observado en T3';
+        const r=runOf(th); r.state='Trabajando'; AGENTS.pino.presence='Trabajando'; th.status='En curso'; render(true); },1200);
+      return render(true);
+    }
+  }
+  render(true);
+}
+function setOnline(v){
+  S.online=v;
+  if(v){
+    const n=S.queue.length;
+    S.queue.forEach(q=>{ const th=T(q.thread); const m=th.messages.find(x=>x.id===q.msg); m.unsent=false; if(th.kind==='work'){m.gh='pending'; setTimeout(()=>{m.gh='ok';render();},1000);} agentReplies(th,m.mentions||[]); });
+    S.queue=[];
+    const t9=T('t9');
+    if(!t9.messages.some(m=>m.missed)){
+      t9.messages.push(M('clef','mientras no estabas','Separadores «,» y «;» admitidos. CI verde en e3a91f0.',{intent:'Resultado',stage:'Implementación',gh:'ok',missed:true,
+        result:{etapa:'Build',run:'Build 2',sha:'e3a91f0',ci:'verde',outcome:'Evidencia vigente',cur:true,exec:'T3 · hilo 2be1'}}));
+      t9.attempts[1]={run:'Build 2',agent:'clef',sha:'e3a91f0',ci:'verde',outcome:'Evidencia vigente',cur:true,exec:'T3 · hilo 2be1'};
+      t9.sha='e3a91f0'; t9.ci='verde en e3a91f0'; t9.status='En revisión';
+      if(canSee('MA')) INBOX.push({id:'b9',user:S.user,thread:'t9',msgIdx:t9.messages.length-1,kind:'respuesta',read:false});
+    }
+    mark('reconnect');
+    toast(`Reconectado · ${n} mensaje(s) enviados · novedades recuperadas (MA-015.1)`);
+  }
+  render();
+}
+
+/* ===================== RENDER DE PIEZAS COMPARTIDAS ===================== */
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fmt(text){
+  let h=esc(text);
+  h=h.replace(/\{\{([A-Z]{2}-[\d.]+)\}\}/g,(_,ref)=>{
+    const th=THREADS.find(t=>t.ref===ref); const scope=ref.slice(0,2);
+    if(!canSee(scope)) return '<span class="ref opaque">elemento de un proyecto sin acceso</span>';
+    return `<span class="ref" onclick="openThread('${th.id}')">${ref} · ${esc(th.title)}</span>`;
+  });
+  h=h.replace(/@(\p{L}+)/gu,(all,n)=>{
+    const a=Object.values({...USERS,...AGENTS}).find(x=>x.name.toLowerCase()===n.toLowerCase());
+    if(!a) return all;
+    if(AGENTS[a.id]) return `<span class="mention agent" onclick="openAgent('${a.id}')">@${a.name}</span>`;
+    return `<span class="mention">@${a.name}</span>`;
+  });
+  return h;
+}
+function avatar(id){
+  if(id==='_event') return '';
+  const a=actor(id); const isAg=!!AGENTS[id];
+  return `<div class="av" style="background:${a.color}" onclick="${isAg?`openAgent('${id}')`:''}">${a.ini}${isAg?`<span class="dot ${a.presence}"></span>`:''}</div>`;
+}
+function ghLine(m){
+  if(m.unsent) return `<div class="ghline unsent">Sin enviar · se enviará al reconectar</div>`;
+  if(m.gh==='ok') return `<div class="ghline">↗ Publicado en GitHub${m.ghNote?' · '+m.ghNote:''}</div>`;
+  if(m.gh==='pending') return `<div class="ghline pending">… pendiente de publicar en GitHub</div>`;
+  if(m.gh==='from') return `<div class="ghline">⇣ ${m.ghNote||'desde GitHub'}</div>`;
+  if(m.gh==='disc') return `<div class="ghline">↗ ${m.ghNote||'Discussions del Repositorio de la Organization'}</div>`;
+  if(m.gh==='esf') return `<div class="ghline">↗ Publicado en GitHub (issue padre no existe: queda en ESF)</div>`;
+  return '';
+}
+function resultBox(r,thId){
+  const key=thId+r.run+r.sha; const fold = !r.cur && !S.expanded[key];
+  if(fold) return `<div class="result old"><b>${r.run}</b> · ${r.sha} · CI ${r.ci} · ${r.outcome} <span class="pill off">histórico</span> <button class="link" onclick="S.expanded['${key}']=true;mark('follow');render()">desplegar</button></div>`;
+  return `<div class="result ${r.cur?'cur':'old'}"><b>Resultado de etapa · ${r.etapa} · ${r.run}</b> ${r.cur?'<span class="pill ok">vigente</span>':'<span class="pill off">histórico</span>'}
+   <div class="kv"><span class="pill">SHA ${r.sha}</span><span class="pill ${r.ci==='verde'?'ok':r.ci==='roja'?'bad':''}">CI ${r.ci}</span><span class="pill">${r.outcome}</span><span class="pill">${r.exec} ↗</span></div></div>`;
+}
+function messageHtml(m,th,{dim=false}={}){
+  if(m.author==='_event'){
+    if(S.stage && m.stage && m.stage!==S.stage) return '';
+    return `<div class="event" id="${m.id}">⟲ ${esc(m.at)} · ${fmt(m.text)}</div>`;
+  }
+  if(S.stage && m.stage && m.stage!==S.stage) return '';
+  const a=actor(m.author); const isAg=!!AGENTS[m.author];
+  const deactive = !isAg && th.scope!=='ORG' && !USERS[m.author].access[th.scope];
+  return `<div class="msg ${S.hl===m.id?'hl':''} ${dim?'ctxdim':''}" id="${m.id}">${avatar(m.author)}<div>
+    <div class="who"><b onclick="${isAg?`openAgent('${m.author}')`:''}">${a.name}</b>${isAg?`<span class="tag">AGENTE · ${a.esp}</span>`:`<span class="tag">${th.scope==='ORG'?'MEMBER':(USERS[m.author].access[th.scope]||'sin acceso').toUpperCase()}</span>`}
+    ${m.intent&&m.intent!=='Comentario'?`<span class="pill ${m.intent==='Decisión'?'me':m.intent.startsWith('Pregunta')||m.intent==='Bloqueo'?'human':''}">${m.intent}</span>`:''}
+    ${m.stage?`<span class="time">${m.stage}</span>`:''}<span class="time">${esc(m.at)}</span>${m.missed?'<span class="pill agent">nuevo</span>':''}</div>
+    ${m.decision?`<div class="decision">${fmt(m.text)}<div class="ghline">Decisión registrada · inmutable · se corrige con otra</div></div>`:`<div class="body">${fmt(m.text)}</div>`}
+    ${m.result?resultBox(m.result,th.id):''}
+    ${m.note?`<div class="ghline">${m.note}</div>`:''}
+    ${ghLine(m)}
+  </div></div>`;
+}
+function asuntoHtml(th){
+  const a=ASUNTOS.find(x=>x.thread===th.id && (x.state!=='done' || x.outcome)); if(!a) return '';
+  if(a.state==='done') return `<div class="asunto done"><h5>✓ Asunto retirado · ${esc(a.title)}</h5><div class="notice">${esc(a.outcome)}</div></div>`;
+  const dec=canDecide(th.scope); const off=!S.online?'disabled':'';
+  let opts='';
+  if(!dec) opts=`<div class="notice">Esperando decisión de un Gestor de ${PROJECTS[th.scope].name}. Tú ves que está pendiente, no sus opciones.</div>`;
+  else if(a.kind==='approve') opts=`<div class="opts"><button class="primary" ${off} onclick="decide('${a.id}','approve')">Aprobar PR (merge de 4c2e9aa)</button><button ${off} onclick="decide('${a.id}','reject')">No aprobar</button><button class="danger" ${off}>Detener</button></div>`;
+  else if(a.kind==='question') opts=`<textarea placeholder="Tu respuesta para Clef" oninput="S.drafts['ans-${a.id}']=this.value">${esc(S.drafts['ans-'+a.id]||'')}</textarea><div class="opts"><button class="primary" ${off} onclick="decide('${a.id}','answer')">Responder y continuar el Run</button></div>`;
+  else if(a.kind==='doubtful') opts=`<div class="opts"><button ${off} onclick="decide('${a.id}','wait')">Esperar 15 min</button><button class="primary" ${off} onclick="decide('${a.id}','reconcile')">Conciliar con T3</button><button class="danger" ${off} onclick="decide('${a.id}','lost')">Dar por perdido</button><button disabled title="El Entorno no responde">Abrir en T3 ↗</button></div>`;
+  else if(a.kind==='external') opts=`<div class="opts"><button class="primary" onclick="decide('${a.id}','open')">Abrir en T3 ↗</button><button ${a.ext==='waiting'?'':'disabled'} onclick="decide('${a.id}','check')">Ya lo hice · comprobar</button></div><div class="notice">${a.ext==='waiting'?'Esperando en T3. ESF lo retira cuando observe el resultado; leer o comentar no lo retira.':'Requiere otra aplicación: el secreto nunca pasa por ESF.'}</div>`;
+  return `<div class="asunto ${a.kind==='external'?'ext':''}"><h5>${a.kind==='external'?'⇱ ':'⚑ '}Asunto de atención · ${esc(a.title)}</h5><div>${esc(a.motive)}</div>${!S.online&&dec?'<div class="notice">Sin conexión: no hay decisiones sin conexión.</div>':''}${opts}</div>`;
+}
+function liveStrip(th){
+  const r=runOf(th); if(!r) return '';
+  const ag=AGENTS[r.agent];
+  if(ag.presence==='Desconectado') return `<span class="pill bad"><span class="dot Desconectado"></span> ${ag.name} desconectado · última comunicación ${ag.last}</span>`;
+  return `<span class="pill agent"><span class="dot ${ag.presence} live"></span> ${ag.name} · ${r.etapa} ${r.n} · ${r.state} · ${r.since}</span>`;
+}
+function threadHeader(th,{compact=false}={}){
+  const w=whoActs(th);
+  const parent = th.parent?T(th.parent):null;
+  return `<div class="hdr"><div class="title">${th.kind==='work'?(th.level==='wi'?'▣ ':'☐ '):'💬 '}${th.ref?th.ref+' · ':''}${esc(th.title)}</div>
+   <div class="meta">${projTag(th.scope)}<span class="pill">#${chanOf(th)}</span><span class="pill">${th.kind==='work'?'Thread de trabajo':'Thread de conversación'}</span>
+   ${parent?`<span class="ref" onclick="openThread('${parent.id}')">↑ ${parent.ref} · ${esc(parent.title)}</span>`:''}
+   <span class="pill ${w.cls}">Debe actuar: ${w.who}</span>${liveStrip(th)}
+   ${th.kind==='conv'&&th.links.length?th.links.map(l=>canSee(l.slice(0,2))?`<span class="ref" onclick="openThread('${byRef(l).id}')">⇄ ${l}</span>`:'<span class="ref opaque">elemento sin acceso</span>').join(''):''}
+   ${th.kind==='conv'&&th.resolved?`<span class="pill ok">✓ Resuelto por ${actor(th.resolved.by).name} · ${th.resolved.at}</span>`:''}
+   </div>
+   ${compact?'':`<div class="meta">${th.kind==='work'?`<span class="pill">Issue ${th.issue}</span><span class="pill">PR ${th.pr}</span><span class="pill">SHA ${th.sha}</span><span class="pill ${String(th.ci).startsWith('verde')?'ok':String(th.ci).startsWith('roja')?'bad':''}">CI ${th.ci}</span><span class="pill">${esc(th.status)}</span>`:''}
+   ${threadActions(th)}</div>`}</div>`;
+}
+function threadActions(th){
+  const sub=th.subscribed.includes(S.user), mute=th.muted.includes(S.user);
+  let h=`<button onclick="toggleSub('${th.id}')">${sub?'Suscrito ✓':'Suscribirse'}</button><button onclick="toggleMute('${th.id}')">${mute?'Silenciado 🔕':'Silenciar'}</button>`;
+  if(th.kind==='conv' && canPost(th)) h+= th.resolved?`<button onclick="reopenConv('${th.id}')">Reabrir</button>`:`<button onclick="resolveConv('${th.id}')">✓ Resolver</button>`;
+  if(th.kind==='conv' && th.scope!=='ORG') h+=`<button ${th.links.length?'':'disabled title="Vincula primero un trabajo"'}>Publicar en GitHub…</button>`;
+  return h;
+}
+function composer(th){
+  if(!canPost(th)) return `<div class="composer"><div class="notice">Tu Project Role no permite publicar aquí.</div></div>`;
+  return `<div class="composer"><textarea placeholder="Responder en el hilo · @ para mencionar" oninput="S.drafts['${th.id}']=this.value" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send('${th.id}')}">${esc(S.drafts[th.id]||'')}</textarea>
+   <div class="row"><span>Enter envía · Shift+Enter nueva línea${th.kind==='work'?' · se publica en GitHub como comentario':th.scope==='ORG'?' · se publica en Discussions':' · no sale a GitHub'}</span><span class="spacer"></span>${!S.online?'<span class="pill bad">sin conexión</span>':''}<button class="primary" onclick="send('${th.id}')">Enviar</button></div></div>`;
+}
+function threadBody(th,{ctxMsg=null}={}){
+  let msgs=th.messages;
+  let pre='';
+  if(ctxMsg!=null && !S.showAll[th.id]){
+    const i=Math.min(ctxMsg,msgs.length-1); const from=Math.max(0,i-2), to=Math.min(msgs.length,i+3);
+    pre = from>0?`<div class="event"><button class="link" onclick="S.showAll['${th.id}']=true;render()">↑ ${from} mensaje(s) anteriores</button></div>`:'';
+    const post = to<msgs.length?`<div class="event"><button class="link" onclick="S.showAll['${th.id}']=true;render()">↓ ${msgs.length-to} posteriores</button></div>`:'';
+    return pre+msgs.slice(from,to).map((m,k)=>messageHtml(m,th,{dim:from+k!==i})).join('')+post;
+  }
+  return msgs.map(m=>messageHtml(m,th)).join('');
+}
+function contextPanel(th){
+  if(!th) return '<div class="ctx empty">Sin hilo seleccionado</div>';
+  const ev=evidenceOf(th); const w=whoActs(th);
+  let h=`<div class="ctx"><h4>Quién debe actuar</h4><div><span class="pill ${w.cls}">${w.who}</span></div>`;
+  const a=openAsunto(th); if(a) h+=`<div class="notice" style="margin-top:6px">${a.kind==='external'?'Requiere otra aplicación (T3).':'Se decide en ESF.'}</div>`;
+  if(ev.length){ h+=`<h4>Evidencia a consultar</h4>`+ev.map(([k,v])=>`<div class="line"><span>${k}</span><span>${v}</span></div>`).join(''); }
+  if(th.kind==='work'){
+    const wi = th.level==='wi'?th:T(th.parent)||null;
+    h+=`<h4>Tarjeta</h4><div class="line"><span>Estado</span><span>${esc(th.status)}</span></div>`;
+    if(th.stage) h+=`<div class="line"><span>Etapa</span><span>${th.stage}</span></div>`;
+    h+=`<div class="line"><span>Issue</span><span>${th.issue}</span></div><div class="line"><span>PR</span><span>${th.pr}</span></div><div class="line"><span>SHA actual</span><span>${th.sha}</span></div>`;
+    h+=`<div class="line"><span>Sincronización</span><span>${th.messages.some(m=>m.gh==='pending'||m.unsent)?'<span class="pill human">pendiente</span>':'<span class="pill ok">al día</span>'}</span></div>`;
+    if(wi && wi!==th) h+=`<div class="line"><span>Work Item</span><span class="ref" onclick="openThread('${wi.id}')">${wi.ref}</span></div>`;
+    if(th.level==='wi'){
+      h+=`<h4>Tasks</h4>`+(th.children||[]).map(id=>{const c=T(id);return `<div class="line"><span class="ref" onclick="openThread('${id}')">${c.ref} · ${esc(c.title)}</span><span>${esc(c.status)}</span></div>`}).join('')
+        +(th.tasksStatic||[]).map(t=>`<div class="line"><span>${t.ref} · ${t.title}</span><span>${t.status}</span></div>`).join('');
+    }
+    if(th.attempts){ h+=`<h4>Intentos</h4>`+th.attempts.map(x=>`<div class="attempt ${x.cur?'cur':''}"><b>${x.run}</b> · ${AGENTS[x.agent].name} · ${x.sha} · CI ${x.ci}<br><span class="notice">${x.outcome} · ${x.exec} ↗</span></div>`).join(''); }
+  } else {
+    h+=`<h4>Conversación</h4><div class="line"><span>Estado</span><span>${th.resolved?'Resuelta':'Abierta'}</span></div><div class="line"><span>Vínculos</span><span>${th.links.join(', ')||'ninguno'}</span></div><div class="line"><span>GitHub</span><span>${th.scope==='ORG'?'Discussions':'nunca, salvo «Publicar»'}</span></div>`;
+  }
+  const subs=th.subscribed.map(id=>actor(id).name).join(', ');
+  h+=`<h4>Suscritos</h4><div class="notice">${subs||'nadie'}</div></div>`;
+  return h;
+}
+function backLink(){
+  const h=S.hist[S.hist.length-1]; if(!h) return '';
+  let label = h.loc.kind==='thread'?(T(h.loc.id).ref||T(h.loc.id).title):h.loc.kind==='channel'?('#'+(PROJECTS[h.loc.id]?.channel||h.loc.id)):h.loc.kind==='view'?('◎ '+h.loc.id):h.loc.kind==='inbox'?'Bandeja':h.loc.kind==='queue'?'Cola de atención':h.loc.kind;
+  return `<div class="back"><button class="link" onclick="back();mark('back')">← Volver a ${esc(label)}</button></div>`;
+}
+function globalNotice(item,threadId,what){
+  // En la vista global solo el aviso permitido; el contenido se lee dentro del Project
+  const th=T(threadId);
+  return `<span class="notice">${what}</span> <button class="link" onclick="enterProject('${th.scope}','${threadId}')">Entrar en ${PROJECTS[th.scope]?.name||'la Organization'} →</button>`;
+}
+
+/* ---------- Bandeja y Cola: listas ---------- */
+function inboxRows(onOpen){
+  let rows=myInbox().filter(b=>inScope(T(b.thread).scope));
+  const f=S.filter;
+  rows=rows.filter(b=>{const th=T(b.thread);
+    if(f==='noleidos') return !b.read;
+    if(f==='sinresp') return th.kind==='conv' && whoActs(th).label==='Sin respuesta';
+    if(f==='decision') return !!openAsunto(th);
+    if(f==='silenciados') return th.muted.includes(S.user);
+    if(f==='todo') return !th.muted.includes(S.user) || b.kind==='mención';
+    return true;});
+  // Hilos sin respuesta visibles aunque no estén en la Bandeja
+  if(f==='sinresp') visibleThreads().filter(t=>t.kind==='conv'&&inScope(t.scope)&&whoActs(t).label==='Sin respuesta'&&!rows.some(r=>r.thread===t.id)).forEach(t=>rows.push({id:'x'+t.id,thread:t.id,msgIdx:0,kind:'sin respuesta',read:true,virtual:true}));
+  if(!rows.length) return '<div class="empty">Nada en la Bandeja con este filtro</div>';
+  return rows.map(b=>{const th=T(b.thread); const m=th.messages[b.msgIdx]; const w=whoActs(th);
+    const global = S.scope==='ALL' && th.scope!=='ORG';
+    return `<div class="row ${b.read?'':'unread'}" onclick="${global?'':onOpen(b)}"><div class="t">${th.ref?th.ref+' · ':''}${esc(th.title)}</div><div>${projTag(th.scope)}</div>
+      <div class="s"><span class="pill">${b.kind}</span>${global?globalNotice(b,th.id,`${actor(m.author).name} · ${b.kind}`):`<b>${actor(m.author).name}:</b> ${fmt(m.text).slice(0,140)}`}<span class="pill ${w.cls}">${w.label}</span>${th.muted.includes(S.user)?'<span class="pill off">silenciado</span>':''}</div></div>`;}).join('');
+}
+function filterBar(){
+  const fs=[['todo','Todo'],['noleidos','No leídos'],['sinresp','Sin respuesta'],['decision','Pendientes de decisión'],['silenciados','Silenciados']];
+  return `<div class="filters">${fs.map(([k,l])=>`<button class="${S.filter===k?'on':''}" onclick="S.filter='${k}';mark('inbox');render()">${l}</button>`).join('')}</div>`;
+}
+function queueRows(onOpen){
+  const visible=ASUNTOS.filter(a=>a.state!=='done' && canSee(a.scope) && inScope(a.scope));
+  if(!visible.length) return '<div class="empty">Sin asuntos pendientes</div>';
+  return visible.map(a=>{const th=T(a.thread); const dec=canDecide(a.scope);
+    const global=S.scope==='ALL';
+    return `<div class="row" onclick="${global?'':onOpen(a)}"><div class="t">${a.kind==='external'?'⇱ ':'⚑ '}${th.ref} · ${esc(a.title)}</div><div>${projTag(a.scope)}</div>
+     <div class="s">${global?globalNotice(a,th.id, dec?'Esperando tu decisión':'Esperando decisión'):(dec?esc(a.motive):'<span class="notice">Esperando decisión de un Gestor</span>')}<span class="pill ${a.kind==='external'?'ext':dec?'me':'human'}">${a.kind==='external'?'otra aplicación':dec?'tú decides':'un Gestor decide'}</span></div></div>`;}).join('');
+}
+function incidentsRows(){
+  const rows=[];
+  if(canSee('VE')&&inScope('VE')&&T('t4').activeRun&&AGENTS.bruma.presence==='Desconectado') rows.push(['t4','Bruma desconectado · Entorno mini-oficina inaccesible','bad']);
+  let h=rows.map(([id,t,c])=>`<div class="row" onclick="openThread('${id}')"><div class="t">${T(id).ref} · ${t}</div><div>${projTag(T(id).scope)}</div><div class="s"><span class="pill ${c}">alerta</span>${liveStrip(T(id))}</div></div>`).join('');
+  h+=`<div class="notice" style="padding:10px 12px">Una CI roja no es un incidente: es una Devolución que el agente corrige solo (ver MA-015.1 si tienes acceso).</div>`;
+  return h;
+}
+
+/* ---------- Agentes ---------- */
+function openAgent(id){ S.drawer=id; mark('agents'); render(); }
+function agentCard(id,{full=false}={}){
+  const a=AGENTS[id];
+  const shared=a.access.filter(p=>canSee(p));
+  if(!shared.length) return '';
+  const runs=RUNS.filter(r=>r.agent===id && canSee(r.scope));
+  const resp=shared.map(p=>`${PROJECTS[p].name}: ${USERS[a.resp[p]]?.name||'—'}`).join(' · ');
+  return `<div class="card"><div style="display:flex;gap:10px;align-items:center">${avatar(id)}<div><b>${a.name}</b> <span class="tag">AGENTE</span><div class="notice">${a.esp} · Project Role ${a.role}</div></div><span class="spacer"></span><span class="pill ${a.presence==='Desconectado'?'bad':a.presence==='Trabajando'?'agent':''}"><span class="dot ${a.presence}"></span> ${a.presence}</span></div>
+   <div style="margin-top:8px">
+   <div class="line"><span>Última comunicación</span><span>${a.last}</span></div>
+   <div class="line"><span>Harness · modelo · esfuerzo</span><span>${a.harness}</span></div>
+   <div class="line"><span>Entorno</span><span>${a.entorno}</span></div>
+   <div class="line"><span>Projects (de los tuyos)</span><span>${shared.map(p=>PROJECTS[p].name).join(', ')}</span></div>
+   <div class="line"><span>Responsable humano</span><span>${resp}</span></div>
+   <div class="line"><span>Carga</span><span>${runs.length} Run(s) activos visibles</span></div>
+   <div class="line"><span>Capacidad</span><span>sin límite propio · Cuenta del Harness compartida</span></div></div>
+   ${runs.length?`<div style="margin-top:6px">${runs.map(r=>`<div class="attempt ${r.state.startsWith('Dudoso')?'':'cur'}"><span class="ref" onclick="S.drawer=null;openThread('${r.thread}')">${r.task} · ${esc(T(r.thread).title)}</span> ${projTag(r.scope)}<br><span class="notice">${r.etapa} ${r.n} · ${r.state} · ${r.since} · ${r.exec} ↗</span></div>`).join('')}</div>`:'<div class="notice" style="margin-top:6px">Sin trabajo activo en tus Projects</div>'}
+   ${a.presence==='Desconectado'?`<div class="notice" style="margin-top:6px">Desconectado = pérdida de comunicación. La Asignación se conserva y nunca se lanza un sustituto mientras el Run siga dudoso.</div>`:''}
+  </div>`;
+}
+function agentsPage(){
+  return `<div class="agents">${Object.keys(AGENTS).map(id=>agentCard(id)).join('')}</div>
+   <div class="notice" style="padding:0 16px 80px">Personas: ${Object.values(USERS).filter(u=>Object.keys(u.access).some(canSee)).map(u=>`${u.name} (${Object.entries(u.access).filter(([p])=>canSee(p)).map(([p,r])=>PROJECTS[p].name+' · '+r).join(', ')})`).join(' · ')}</div>`;
+}
+function drawerHtml(){
+  if(!S.drawer) return '';
+  return `<div class="drawer"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Perfil del agente</b><button onclick="S.drawer=null;render()">✕ Volver al hilo</button></div>${agentCard(S.drawer)||'<div class="notice">Sin acceso</div>'}</div>`;
+}
+
+/* ===================== VARIANTE A · Árbol por etapas ===================== */
+function VariantA(){
+  const cur = S.loc.kind==='thread'?T(S.loc.id):null;
+  const projects=Object.keys(PROJECTS).filter(p=>canSee(p)&&inScope(p));
+  const att = myQueue().filter(a=>inScope(a.scope)).length + myInbox().filter(b=>!b.read&&inScope(T(b.thread).scope)).length;
+  let tree=`<div class="side col"><div class="item" style="font-weight:700">🏭 Software Factory</div>
+   ${ORG_CHANNELS.map(c=>`<div class="item indent1 ${S.loc.kind==='channel'&&S.loc.id===c.id?'on':''}" onclick="go({kind:'channel',id:'${c.id}'})"># ${c.name}</div>`).join('')}
+   ${VIEWS.map(c=>`<div class="item indent1 ${S.loc.kind==='view'&&S.loc.id===c.id?'on':''}" onclick="go({kind:'view',id:'${c.id}'})"><span class="grow">◎ ${c.name}</span>${c.id==='human-approvals'&&myQueue().filter(a=>inScope(a.scope)).length?`<span class="badge">${myQueue().filter(a=>inScope(a.scope)).length}</span>`:''}</div>`).join('')}`;
+  projects.forEach(p=>{
+    const convs=THREADS.filter(t=>t.scope===p&&t.kind==='conv');
+    const wis=THREADS.filter(t=>t.scope===p&&t.kind==='work'&&!t.parent);
+    tree+=`<h4>▸ ${PROJECTS[p].name}</h4>
+     <div class="item indent1 ${S.loc.kind==='channel'&&S.loc.id===p?'on':''}" onclick="go({kind:'channel',id:'${p}'})"><span class="grow">Project channel</span><span class="sub">${convs.filter(c=>!c.resolved).length} abiertas</span></div>`;
+    wis.forEach(w=>{
+      const wa=whoActs(w);
+      tree+=`<div class="item indent1 ${cur===w?'on':''}" onclick="openThread('${w.id}')"><span class="grow">${w.level==='wi'?'▣':'☐'} ${w.ref} · ${esc(w.title)}</span>${wa.cls==='me'?'<span class="badge">!</span>':''}</div>`;
+      const kids=(w.children||[]).map(T);
+      kids.forEach(k=>{ const ka=whoActs(k);
+        tree+=`<div class="item indent2 ${cur===k&&!S.stage?'on':''}" onclick="openThread('${k.id}')"><span class="grow">☐ ${k.ref} · ${esc(k.title)}</span><span class="dot ${ka.cls==='agent'?'Trabajando':ka.cls==='me'?'Esperando':''}"></span></div>`;
+        ['Arquitectura','Implementación','Calidad'].forEach(st=>tree+=`<div class="item indent3 ${cur===k&&S.stage===st?'on':''}" onclick="openThread('${k.id}');S.stage='${st}';render()"><span class="sub">⑂ ${st}</span></div>`);
+      });
+      if(!kids.length && w.level==='task') ['Arquitectura','Implementación','Calidad'].forEach(st=>tree+=`<div class="item indent2 ${cur===w&&S.stage===st?'on':''}" onclick="openThread('${w.id}');S.stage='${st}';render()"><span class="sub">⑂ ${st}</span></div>`);
+    });
+  });
+  tree+='</div>';
+  let main='', right='';
+  if(S.loc.kind==='thread'&&cur){
+    main=`<div class="col">${backLink()}${threadHeader(cur)}${S.stage?`<div class="back">Filtrando etapa <b>${S.stage}</b> · <button class="link" onclick="S.stage=null;render()">ver todo el hilo</button></div>`:''}${asuntoHtml(cur)}<div class="msgs">${threadBody(cur)}</div>${composer(cur)}</div>`;
+    right=`<div class="col">${contextPanel(cur)}</div>`;
+  } else {
+    main=`<div class="col">${backLink()}${locationPage(id=>`openThread('${id}')`)}</div>`;
+    right=`<div class="col ctx"><div class="notice">Selecciona un hilo para ver su tarjeta, intentos y evidencia.</div></div>`;
+  }
+  const pop = S.popover?`<div class="popover"><div class="grouph">Cola de atención</div><div class="list">${queueRows(a=>`openThread('${a.thread}')`)}</div><div class="grouph">Bandeja</div>${filterBar()}<div class="list">${inboxRows(b=>`openThread('${b.thread}','${T(b.thread).messages[b.msgIdx].id}')`)}</div></div>`:'';
+  return {topExtra:`<button onclick="S.popover=!S.popover;render()">Requiere atención <span class="badge">${att}</span></button>`,
+          body:`<div class="cols" style="grid-template-columns:300px 1fr 320px">${tree}${main}${right}</div>${pop}`};
+}
+function locationPage(onOpen){
+  const L=S.loc;
+  if(L.kind==='channel'){
+    const isOrg=!PROJECTS[L.id];
+    if(!isOrg && !canSee(L.id)) return '<div class="empty">Sin acceso</div>';
+    const threads=THREADS.filter(t=>isOrg?t.channel===L.id:(t.scope===L.id));
+    return `<div class="hdr"><div class="title"># ${isOrg?L.id:PROJECTS[L.id].channel}</div><div class="meta">${isOrg?'<span class="pill">Channel de la Organization · Discussions</span>':projTag(L.id)}</div></div>
+      <div class="list">${threads.map(t=>{const w=whoActs(t);const last=t.messages[t.messages.length-1];return `<div class="row" onclick="${onOpen(t.id)}"><div class="t">${t.kind==='work'?'☐':'💬'} ${t.ref?t.ref+' · ':''}${esc(t.title)}</div><div><span class="pill ${w.cls}">${w.label}</span></div><div class="s">${t.messages.length} mensajes · último de ${actor(last.author)?.name||'ESF'} ${esc(last.at)}</div></div>`}).join('')}</div>`;
+  }
+  if(L.kind==='view'&&L.id==='human-approvals') return `<div class="hdr"><div class="title">◎ human-approvals</div><div class="meta"><span class="pill">Vista de la Cola de atención · sin mensajes propios</span></div></div><div class="list">${queueRows(a=>`openThread('${a.thread}')`)}</div>`;
+  if(L.kind==='view'&&L.id==='incidents') return `<div class="hdr"><div class="title">◎ incidents</div><div class="meta"><span class="pill">Vista de alertas</span></div></div><div class="list">${incidentsRows()}</div>`;
+  if(L.kind==='inbox') return `<div class="hdr"><div class="title">Bandeja</div><div class="meta"><span class="pill">Menciones y respuestas en hilos suscritos · leer la limpia</span></div></div>${filterBar()}<div class="list">${inboxRows(b=>`openThread('${b.thread}','${T(b.thread).messages[b.msgIdx].id}')`)}</div>`;
+  if(L.kind==='queue') return `<div class="hdr"><div class="title">Cola de atención</div><div class="meta"><span class="pill">Leer no retira un asunto; solo su resolución</span></div></div><div class="list">${queueRows(a=>`openThread('${a.thread}')`)}</div>`;
+  return '<div class="empty">—</div>';
+}
+
+/* ===================== VARIANTE B · Canal e hilo lateral ===================== */
+function VariantB(){
+  const L=S.loc;
+  const threadOpen = L.kind==='thread'?T(L.id):(L.thread?T(L.thread):null);
+  const chanId = L.kind==='thread'?(T(L.id).scope==='ORG'?T(L.id).channel:T(L.id).scope):L.kind==='channel'?L.id:L.chan;
+  const unread=myInbox().filter(b=>!b.read&&inScope(T(b.thread).scope)).length;
+  const q=myQueue().filter(a=>inScope(a.scope)).length;
+  const chanUnread = p => myInbox().filter(b=>!b.read&&T(b.thread).scope===p).length;
+  let side=`<div class="side col">
+    <div class="item ${L.kind==='inbox'?'on':''}" onclick="go({kind:'inbox'})"><span class="grow">📥 Bandeja</span>${unread?`<span class="badge">${unread}</span>`:''}</div>
+    <div class="item ${L.kind==='queue'?'on':''}" onclick="go({kind:'queue'})"><span class="grow">⚑ Cola de atención</span>${q?`<span class="badge">${q}</span>`:''}</div>
+    <div class="item" onclick="S.tab='agents';render()">👥 Personas y agentes</div>
+    <h4>Factory</h4>
+    ${ORG_CHANNELS.map(c=>`<div class="item ${chanId===c.id&&L.kind!=='inbox'?'on':''}" onclick="go({kind:'channel',id:'${c.id}'})"><span class="grow"># ${c.name}<div class="sub">${c.desc}</div></span></div>`).join('')}
+    ${VIEWS.map(c=>`<div class="item ${L.kind==='view'&&L.id===c.id?'on':''}" onclick="go({kind:'view',id:'${c.id}'})"><span class="grow">◎ ${c.name}<div class="sub">${c.desc}</div></span></div>`).join('')}
+    <h4>Projects</h4>
+    ${Object.keys(PROJECTS).filter(p=>canSee(p)&&inScope(p)).map(p=>`<div class="item ${chanId===p?'on':''}" onclick="go({kind:'channel',id:'${p}'})"><span class="grow"># ${PROJECTS[p].channel}</span>${chanUnread(p)?`<span class="badge grey">${chanUnread(p)}</span>`:''}</div>`).join('')}
+  </div>`;
+  // centro: feed del canal (raíces de hilos) o páginas
+  let center='';
+  const feedChan = L.kind==='thread'?chanId:(L.kind==='channel'?L.id:null);
+  if(feedChan){
+    const isOrg=!PROJECTS[feedChan];
+    const threads=THREADS.filter(t=>isOrg?t.channel===feedChan:t.scope===feedChan);
+    center=`<div class="col">${backLink()}<div class="hdr"><div class="title"># ${isOrg?feedChan:PROJECTS[feedChan].channel}</div><div class="meta">${isOrg?'<span class="pill">Organization · Discussions</span>':projTag(feedChan)}<span class="pill">${threads.length} hilos</span></div></div><div class="msgs feed">`+
+      threads.map(t=>{const root=t.messages.find(m=>m.author!=='_event')||t.messages[0]; const rest=t.messages.length-1; const w=whoActs(t); const newOnes=myInbox().filter(b=>!b.read&&b.thread===t.id).length; const last=t.messages[t.messages.length-1];
+        return `<div class="root" onclick="go({kind:'thread',id:'${t.id}'})" style="${threadOpen===t?'background:#1a1c21':''}"><div style="padding:2px 6px 0 48px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12.5px">${t.kind==='work'?'☐':'💬'} ${t.ref?t.ref+' · ':''}${esc(t.title)}</b><span class="pill ${w.cls}">${w.label}</span>${t.kind==='conv'&&t.resolved?'<span class="pill ok">✓ resuelto</span>':''}</div>${messageHtml(root,t)}
+        <div class="summary">${rest} respuestas ${newOnes?`<b>${newOnes} nueva(s)</b>`:''}<span class="time">· última ${esc(last.at)}</span></div></div>`;}).join('')+`</div>`+
+      (canPost({scope:isOrg?'ORG':feedChan})?`<div class="composer"><textarea placeholder="Nuevo mensaje en #${isOrg?feedChan:PROJECTS[feedChan].channel} · abre un Thread de conversación" oninput="S.drafts['new-${feedChan}']=this.value">${esc(S.drafts['new-'+feedChan]||'')}</textarea><div class="row"><span class="spacer"></span><button class="primary" onclick="newConv('${feedChan}')">Enviar</button></div></div>`:'')+`</div>`;
+  } else {
+    center=`<div class="col">${backLink()}${locationPageB()}</div>`;
+  }
+  let right='';
+  if(threadOpen){
+    right=`<div class="col" style="background:var(--panel)"><div class="hdr" style="background:var(--panel);display:flex;justify-content:space-between"><b>Hilo</b><button onclick="closeB()">✕</button></div>${threadHeader(threadOpen,{compact:false})}
+      ${threadOpen.kind==='work'?`<details style="margin:8px 16px"><summary class="notice">Tarjeta, intentos y evidencia</summary>${contextPanel(threadOpen)}</details>`:''}
+      ${asuntoHtml(threadOpen)}<div class="msgs">${threadBody(threadOpen)}</div>${composer(threadOpen)}</div>`;
+  }
+  return {body:`<div class="cols" style="grid-template-columns:260px 1fr ${threadOpen?'480px':''}">${side}${center}${right}</div>`};
+}
+function closeB(){ const t=T(S.loc.id); S.loc={kind:'channel',id:t.scope==='ORG'?t.channel:t.scope}; render(); }
+function newConv(ch){
+  const text=(S.drafts['new-'+ch]||'').trim(); if(!text) return;
+  const isOrg=!PROJECTS[ch];
+  const th={id:'t'+(MID++),kind:'conv',scope:isOrg?'ORG':ch,channel:isOrg?ch:undefined,title:text.slice(0,60),links:[],author:S.user,subscribed:[S.user],muted:[],resolved:null,messages:[M(S.user,'ahora',text,{gh:isOrg?'disc':null,unsent:!S.online})]};
+  THREADS.push(th); S.drafts['new-'+ch]=''; go({kind:'thread',id:th.id});
+}
+function locationPageB(){
+  const L=S.loc;
+  if(L.kind==='inbox') return `<div class="hdr"><div class="title">📥 Bandeja</div><div class="meta"><span class="pill">Abrir lleva al mensaje en su canal</span></div></div>${filterBar()}<div class="list">${inboxRows(b=>`openThread('${b.thread}','${T(b.thread).messages[b.msgIdx].id}');mark('inbox')`)}</div>`;
+  return locationPage(id=>`go({kind:'thread',id:'${id}'})`);
+}
+
+/* ===================== VARIANTE C · Bandeja de decisiones ===================== */
+function VariantC(){
+  const cur = S.loc.kind==='thread'?T(S.loc.id):null;
+  const vis=visibleThreads().filter(t=>inScope(t.scope));
+  const groups=[
+    ['me','Tú decides',t=>whoActs(t).cls==='me'],
+    ['mention','Te mencionan o responden',t=>myInbox().some(b=>b.thread===t.id&&!b.read)&&whoActs(t).cls!=='me'],
+    ['ext','Esperando fuera de ESF',t=>whoActs(t).cls==='ext'],
+    ['human','Esperan a otra persona',t=>whoActs(t).cls==='human'],
+    ['agent','Agentes trabajando',t=>whoActs(t).cls==='agent'],
+    ['rest','Al día',t=>true],
+  ];
+  const used=new Set(); const G={};
+  groups.forEach(([k,,fn])=>{G[k]=vis.filter(t=>!used.has(t.id)&&fn(t)).filter(t=>!(S.cfilter==='sinresp'&&whoActs(t).label!=='Sin respuesta')&&!(S.cfilter==='suscritos'&&!t.subscribed.includes(S.user))&&!(S.cfilter!=='silenciados'&&t.muted.includes(S.user)&&k!=='me')&&!(S.cfilter==='silenciados'&&!t.muted.includes(S.user))); G[k].forEach(t=>used.add(t.id));});
+  const row=t=>{const w=whoActs(t); const ev=evidenceOf(t)[0]; const unread=myInbox().some(b=>b.thread===t.id&&!b.read);
+    const global=S.scope==='ALL'&&t.scope!=='ORG';
+    return `<div class="row ${cur===t?'on':''} ${unread?'unread':''}" onclick="${global?`enterProject('${t.scope}','${t.id}')`:`openThread('${t.id}')`}"><div class="t">${t.ref?t.ref+' · ':''}${esc(t.title)}</div><div>${projTag(t.scope)}</div>
+      <div class="s"><span class="pill ${w.cls}">${w.label}</span>${global?'<span class="notice">entra en el Project para leer</span>':ev?`<span>${ev[0]}: ${ev[1]}</span>`:''}</div></div>`;};
+  const fl=[['todo','Todo'],['sinresp','Sin respuesta'],['suscritos','Suscritos'],['silenciados','Silenciados']];
+  let left=`<div class="col side" style="padding:0"><div class="filters">${fl.map(([k,l])=>`<button class="${S.cfilter===k?'on':''}" onclick="S.cfilter='${k}';mark('inbox');render()">${l}</button>`).join('')}</div><div class="list">`+
+    groups.map(([k,l])=>G[k].length?`<div class="grouph"><span>${l}</span><span>${G[k].length}</span></div>`+G[k].map(row).join(''):'').join('')+
+    `</div><div class="grouph"><span>Canales</span></div>${[...ORG_CHANNELS.map(c=>[c.id,'#'+c.name]),...Object.keys(PROJECTS).filter(p=>canSee(p)&&inScope(p)).map(p=>[p,'#'+PROJECTS[p].channel])].map(([id,n])=>`<div class="item" onclick="go({kind:'channel',id:'${id}'})">${n}</div>`).join('')}</div>`;
+  let main='', right='';
+  if(cur){
+    const inb=myInbox().find(b=>b.thread===cur.id);
+    const a=openAsunto(cur);
+    const ctxIdx = S.showAll[cur.id]?null: (inb?inb.msgIdx: a? Math.max(0,cur.messages.findIndex(m=>m.intent==='Pregunta bloqueante'||m.mentions?.includes(S.user)||m.alert)) : null);
+    main=`<div class="col">${backLink()}${threadHeader(cur,{compact:false})}${asuntoHtml(cur)}
+      ${ctxIdx!=null&&ctxIdx>=0?`<div class="back notice">Mostrando el mensaje que te trajo aquí con su contexto · <button class="link" onclick="S.showAll['${cur.id}']=true;render()">ver hilo completo</button></div>`:''}
+      <div class="msgs">${threadBody(cur,{ctxMsg:ctxIdx>=0?ctxIdx:null})}</div>${composer(cur)}
+      <div class="back"><button class="link" onclick="go({kind:'channel',id:'${cur.scope==='ORG'?cur.channel:cur.scope}'})">Abrir en #${chanOf(cur)} →</button></div></div>`;
+    right=`<div class="col">${contextPanel(cur)}</div>`;
+  } else {
+    main=`<div class="col">${backLink()}${locationPage(id=>`openThread('${id}')`)}</div>`;
+    right=`<div class="col ctx"><div class="notice">Elige un asunto a la izquierda.</div></div>`;
+  }
+  return {body:`<div class="cols" style="grid-template-columns:360px 1fr 320px">${left}${main}${right}</div>`};
+}
+
+/* ===================== APP ===================== */
+function render(scrollToHl){
+  const v = S.variant==='A'?VariantA():S.variant==='B'?VariantB():VariantC();
+  const scopes=[['ALL','Todos los proyectos'],...Object.keys(PROJECTS).filter(canSee).map(p=>[p,PROJECTS[p].name])];
+  const root=document.getElementById('root');
+  const prevScroll=[...root.querySelectorAll('.col')].map(c=>c.scrollTop);
+  root.innerHTML=`<div class="app"><div>
+   <div class="topbar"><div class="brand">🏭 Factory Control Center</div>
+    <div class="tabs"><button disabled title="Fuera de este prototipo">Kanban</button><button class="${S.tab==='board'?'on':''}" onclick="S.tab='board';render()">Channels</button><button class="${S.tab==='agents'?'on':''}" onclick="S.tab='agents';render()">Agents</button></div>
+    <select onchange="setScope(this.value)">${scopes.map(([k,l])=>`<option value="${k}" ${S.scope===k?'selected':''}>${l}</option>`).join('')}</select>
+    <span class="spacer"></span>${S.tab==='board'?(v.topExtra||''):''}
+    <span class="pill ${S.online?'ok':'bad'}">${S.online?'● Conectado':'○ Sin conexión'}</span>
+    <div style="display:flex;gap:6px;align-items:center">${avatar(S.user)}<div style="font-size:12px"><b>${me().name}</b><div class="notice">${Object.entries(me().access).map(([p,r])=>PROJECTS[p].name+' · '+r).join(' / ')}</div></div></div>
+   </div>
+   ${!S.online?`<div class="banner">Sin conexión con ESF. Puedes leer lo ya cargado; los mensajes quedan «sin enviar» y no hay decisiones sin conexión.</div>`:''}
+   ${S.scope==='ALL'?`<div class="banner okb" style="background:#14181f;color:#9fb3d9;border-color:#2a3550">Vista global: los avisos de cada Project se muestran sin su contenido. Entra en un Project para leer y responder.</div>`:''}
+   </div>
+   ${S.tab==='agents'?`<div class="col">${backLink()}${agentsPage()}</div>`:v.body}</div>
+   ${drawerHtml()}${S.toast?`<div class="toast">${S.toast}</div>`:''}`;
+  const cols=[...root.querySelectorAll('.col')];
+  if(scrollToHl && S.hl){ const el=document.getElementById(S.hl); el&&el.scrollIntoView({block:'center'}); }
+  else if(scrollToHl){ cols.forEach(c=>{ if(c.querySelector('.composer')) c.scrollTop=c.scrollHeight; }); }
+  else cols.forEach((c,i)=>{ if(prevScroll[i]!=null) c.scrollTop=prevScroll[i]; });
+  renderChrome();
+}
+
+/* ---------- Barra del prototipo, guía y estado (no forman parte del diseño) ---------- */
+const ORDER=['A','B','C'];
+function setVariant(v){ S.variant=v; S.hist=[]; S.popover=false; const u=new URL(location); u.searchParams.set('variant',v); u.searchParams.set('user',S.user); try{history.replaceState(null,'',u)}catch(e){} render(true); }
+function cycle(d){ setVariant(ORDER[(ORDER.indexOf(S.variant)+d+ORDER.length)%ORDER.length]); }
+function setUser(u){ S.user=u; S.scope='ALL'; S.hist=[]; S.drawer=null; S.loc={kind:'view',id:'human-approvals'}; const url=new URL(location); url.searchParams.set('user',u); try{history.replaceState(null,'',url)}catch(e){} mark('lucia'); render(true); }
+const STEPS=[
+ ['follow','Seguir una corrección: abre VE-021.1 y despliega el Build 1 histórico',()=>{S.scope='VE';openThread('t2')}],
+ ['clarify','Pedir una aclaración: en VE-021.1 escribe «@Clef ¿por qué cambió el formato de fechas?»',()=>{S.scope='VE';openThread('t2')}],
+ ['approve','Atender la aprobación de Marea (MA-014) desde la Bandeja o la Cola',()=>{ if(S.variant==='B') go({kind:'queue'}); else {S.popover=S.variant==='A';render();} }],
+ ['back','Volver al mensaje original con «← Volver a …»',null],
+ ['compare','Comparar el fallo de CI (MA-015.1) con la desconexión (VE-022.1); resolver el Run dudoso',()=>{S.scope='ALL';openThread('t9')}],
+ ['agents','Desde una mención o tarjeta abre el perfil de Clef y luego el de Bruma; vuelve al hilo',null],
+ ['inbox','Bandeja: filtra «Sin respuesta» y «Pendientes de decisión»; silencia un hilo',null],
+ ['reconnect','Simula una desconexión, envía un mensaje y reconecta',null],
+ ['lucia','Cambia a Lucía (solo Ventanilla) y mira qué desaparece',null],
+];
+function renderChrome(){
+  document.getElementById('proto-bar').innerHTML=`<button onclick="cycle(-1)">←</button><span>PROTOTIPO · ${S.variant} (${VARIANT_NAMES[S.variant]})</span><button onclick="cycle(1)">→</button>
+   <label>persona <select onchange="setUser(this.value)">${Object.values(USERS).map(u=>`<option value="${u.id}" ${S.user===u.id?'selected':''}>${u.name}</option>`).join('')}</select></label>
+   <label><input type="checkbox" ${S.online?'':'checked'} onchange="setOnline(!this.checked)"> sin conexión</label>`;
+  document.getElementById('guide').innerHTML=`<h3 onclick="S.guideOpen=!S.guideOpen;renderChrome()"><span>Recorrido del operador (${Object.keys(S.done).length}/${STEPS.length})</span><span>${S.guideOpen?'–':'+'}</span></h3>${S.guideOpen?`<ol>${STEPS.map(([k,t,fn],i)=>`<li class="${S.done[k]?'done':''}">${t}${fn?`<button onclick="STEPS[${i}][2]()">ir</button>`:''}</li>`).join('')}</ol><div style="padding:0 10px 8px;color:#666">Registra qué variante deja claro quién debe actuar y qué evidencia consultar.</div>`:''}`;
+  const L=S.loc;
+  const sb=document.getElementById('statebox'); sb.onclick=()=>{S.stateOpen=!S.stateOpen;renderChrome()};
+  sb.textContent= !S.stateOpen ? 'estado ▸' :
+`variante ${S.variant} · ${me().name} · ámbito ${S.scope}
+ubicación ${L.kind}:${L.id||''}${S.stage?' · etapa '+S.stage:''}
+historial ${S.hist.length} · ${S.online?'conectado':'SIN CONEXIÓN · cola '+S.queue.length}
+bandeja ${myInbox().filter(b=>!b.read).length} sin leer · cola de atención ${myQueue().length}
+asuntos ${ASUNTOS.map(a=>a.id+':'+(a.state==='done'?'✓':a.ext==='waiting'?'T3':'abierto')).join(' ')}
+presencia ${Object.values(AGENTS).map(a=>a.name+'='+a.presence[0]).join(' ')}`;
+}
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if(e.key==='ArrowLeft') cycle(-1); if(e.key==='ArrowRight') cycle(1);
+});
+render(true);
+</script>
+</body>
+</html>
