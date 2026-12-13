@@ -176,6 +176,15 @@ _Evitar_ «máquina», «host», «equipo de ejecución».
 
 Persona que registra un Entorno de ejecución, recibe los avisos sobre él y sus Cuentas del Harness y puede pausarlos.
 
+**Instalación**
+
+ESF abierto en un equipo o en un navegador con una sesión propia de un Member. Se revoca por separado y no guarda trabajo propio, así que perderla no pierde nada.
+_Evitar_ «dispositivo» o «sesión» para referirse a ella.
+
+**Puente**
+
+Instalación designada para comunicarse con un Entorno de ejecución. Cada Entorno tiene como mucho uno, y cambiarlo es un acto de su Responsable.
+
 **Autorización**
 
 Decisión registrada que permite iniciar Runs de una Task tal como estaba al autorizarla. Recibir, clasificar, priorizar o asignar no la implican. Deja de valer si se revoca o si cambia lo autorizado.
