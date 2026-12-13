@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>PROTOTIPO · Refinar un Work Item con varios agentes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  PROTOTIPO DESECHABLE. No es código de producto.
+  Pregunta: ¿Cómo se refina un Work Item con varios agentes hasta obtener una especificación y tareas? (issue #45 del mapa #20)
+  Forma: prototipo de lógica. Un módulo puro (Modelo) con estado y reductor, y una página fina que lo dibuja.
+  Datos ficticios en memoria; nada se guarda ni se envía. Abrir con doble clic.
+-->
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e5ea;--text:#1d2129;--mute:#6b7280;--dim:#9ca3af;--accent:#4f46e5;--accent-soft:#eef2ff;
+  --ok:#15803d;--ok-soft:#ecfdf3;--bad:#b42318;--bad-soft:#fef3f2;--warn:#b54708;--warn-soft:#fffaeb;--chg:#fff7c2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
+button:hover{border-color:#c7cad1}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.warn{border-color:#fedf89;background:var(--warn-soft)}
+button:disabled{opacity:.45;cursor:not-allowed}
+select{font:inherit;border:1px solid var(--line);border-radius:6px;padding:2px 6px;background:#fff}
+h1{font-size:19px;margin:0 0 4px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 8px}
+h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:12px 0 5px}
+.page{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:16px;align-items:start}
+.left{min-width:0;display:flex;flex-direction:column;gap:14px}
+.right{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:flex;flex-direction:column;gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.intro p{margin:4px 0;color:#374151}
+.intro .q{background:var(--accent-soft);border-radius:8px;padding:8px 10px;margin-top:8px}
+.intro details{margin-top:8px}
+.intro summary{cursor:pointer;color:var(--accent)}
+.intro ul{margin:6px 0;padding-left:18px}
+.pill{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:11.5px;color:var(--mute);white-space:nowrap}
+.pill.me{border-color:#f59e0b;color:#b45309;background:#fffbeb}
+.pill.ok{border-color:#86efac;color:var(--ok);background:var(--ok-soft)}
+.pill.bad{border-color:#fda29b;color:var(--bad);background:var(--bad-soft)}
+.pill.warn{border-color:#fedf89;color:var(--warn);background:var(--warn-soft)}
+.pill.acc{border-color:#c7d2fe;color:var(--accent);background:var(--accent-soft)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:none;border-radius:0;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+/* app */
+.app{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;position:relative}
+.ahdr{padding:9px 12px;border-bottom:1px solid var(--line);background:#fafbfc}
+.crumb{font-size:12px;color:var(--mute)}
+.crumb b{color:var(--text)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.debe{margin-top:6px;font-size:12.5px}
+.debe b{color:#b45309}
+.colastrip{margin-top:6px;font-size:12px;color:var(--mute)}
+.aviso{padding:6px 12px;font-size:12.5px;border-bottom:1px solid var(--line)}
+.aviso.ok{background:var(--ok-soft);color:var(--ok)}
+.aviso.rechazo{background:var(--bad-soft);color:var(--bad)}
+.aviso.info{background:var(--accent-soft);color:#3730a3}
+.view{display:grid;grid-template-columns:270px minmax(0,1fr) 300px;height:560px}
+.col{overflow:auto;min-height:0;border-right:1px solid var(--line);padding:10px 12px}
+.col:last-child{border-right:none}
+.cerrada{position:absolute;inset:0;background:rgba(246,247,249,.92);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;font-size:14px;z-index:5}
+/* mapa */
+.dest{background:var(--accent-soft);border-radius:8px;padding:6px 8px;font-size:12.5px}
+.preg{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;cursor:pointer}
+.preg:hover{border-color:#c7cad1}
+.preg.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.preg .t{font-weight:600;font-size:12.5px;margin:2px 0}
+.preg .r{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.turnos{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
+.turno{font-size:11px;border-radius:5px;padding:0 5px;background:#f3f4f6;color:#374151}
+.turno.trabajando{background:#eef2ff;color:#3730a3}
+.turno.esperando{background:#fffbeb;color:#b45309}
+.turno.dudoso{background:var(--bad-soft);color:var(--bad)}
+.turno.perdido,.turno.cancelado,.turno.detenido{text-decoration:line-through;color:var(--dim)}
+.lin{font-size:12.5px;margin:3px 0}
+.lin .g{color:var(--mute)}
+.filt{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.filt button.on{background:var(--accent-soft);border-color:#c7d2fe;color:var(--accent)}
+/* conversación */
+.phdr{border-bottom:1px solid var(--line);padding-bottom:7px;margin-bottom:8px}
+.phdr .t{font-weight:600}
+.msgs{display:flex;flex-direction:column;gap:6px}
+.msg{border-radius:7px;padding:5px 8px;background:#f9fafb;font-size:12.5px}
+.msg.decision{background:#fff7ed;border:1px solid #fed7aa}
+.msg.consenso{background:#f5f3ff;border:1px dashed #c4b5fd}
+.msg.resultado{border-left:3px solid var(--ok)}
+.msg.bloqueo{border-left:3px solid var(--bad)}
+.msg.evento,.msg.turno{background:none;color:var(--mute);padding:2px 8px}
+.msg.nuevo{box-shadow:0 0 0 2px #fde68a}
+.msg .h{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:11.5px;color:var(--mute)}
+.msg .h b{color:var(--text)}
+.acts{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;display:flex;flex-direction:column;gap:5px}
+.acts .row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.acts .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+/* artefactos */
+.art{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;font-size:12.5px}
+.art .t{font-weight:600}
+.task{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;font-size:12.5px}
+.task .r{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:3px}
+.imp{font-size:12px;margin-top:3px}
+.imp.modificar{color:var(--warn)}.imp.cancelar{color:var(--bad)}.imp.sin{color:var(--ok)}
+.gh{font-size:12px;color:#374151;margin:3px 0}
+/* recorridos */
+.wtabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.wtabs button.on{background:var(--accent-soft);border-color:#c7d2fe;color:var(--accent);font-weight:600}
+.wdesc{font-size:12.5px;color:#374151;margin-bottom:8px}
+.wdesc .watch{background:var(--warn-soft);border-radius:6px;padding:5px 8px;margin-top:6px}
+.steps{display:flex;flex-direction:column;gap:4px}
+.steps button{text-align:left;padding:5px 8px}
+.steps button.done{color:var(--ok);border-color:#bbf7d0;background:var(--ok-soft)}
+.steps button.next{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.steps .res{font-size:11.5px;margin:-1px 0 3px 10px}
+.steps .res.rechazo{color:var(--bad)}.steps .res.ok{color:var(--ok)}
+/* estado */
+table.st{width:100%;border-collapse:collapse;font-size:12px}
+table.st td{border-top:1px solid var(--line);padding:4px 6px;vertical-align:top}
+table.st td:first-child{color:var(--mute);width:118px}
+table.st tr.chg td{background:var(--chg)}
+.free{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.small{font-size:11.5px;color:var(--mute)}
+</style>
+</head>
+<body>
+
+<script id="modelo">
+/* ============================================================
+   MÓDULO PURO: Refinamiento de un Work Item.
+   Sin DOM. inicial(escenario) -> estado; reducir(estado, acción) -> estado nuevo.
+   ============================================================ */
+const Modelo = (() => {
+  const MAX_RONDAS = 3;
+  const TECNICAS = {entrevista:'Entrevista', lluvia:'Lluvia de ideas', investigacion:'Investigación', prototipo:'Prototipo', debate:'Debate', arena:'Arena'};
+  const MIEMBROS = {
+    carlos:{nombre:'Carlos', persona:true, rol:{VE:'Gestor', MA:'Gestor'}},
+    lia:{nombre:'Lía', persona:true, rol:{VE:'Colaborador', MA:'Lector'}},
+    atlas:{nombre:'Atlas', esp:'Orchestrator', rol:{VE:'Gestor', MA:'Gestor'}},
+    nova:{nombre:'Nova', esp:'Product Owner', modelo:'Sonnet 5.5 · alto', rol:{VE:'Colaborador', MA:'Colaborador'}},
+    trazo:{nombre:'Trazo', esp:'Architect', modelo:'Opus 5.5 · alto', rol:{VE:'Colaborador', MA:'Colaborador'}},
+    sonda:{nombre:'Sonda', esp:'Explorer', modelo:'Sonnet 5.5 · medio', rol:{VE:'Colaborador', MA:'Colaborador'}},
+    clef:{nombre:'Clef', esp:'Builder', modelo:'GPT 6.3 Astra · medio', rol:{VE:'Colaborador', MA:'Colaborador'}},
+    lumen:{nombre:'Lumen', esp:'Reviewer', modelo:'Grok 4.7 · alto', rol:{VE:'Colaborador', MA:'Colaborador'}},
+    anonimo:{nombre:'Propuesta anónima', esp:'Arena'},
+  };
+
+  const ESCENARIOS = {
+    VE: {
+      project:{id:'VE', nombre:'Ventanilla', canal:'#ventanilla'},
+      wi:{id:'VE-031', titulo:'Recordatorios de cita por WhatsApp', tipo:'Feature', urgencia:'L3', alcance:'Broad', ruta:'Definición de producto', conduce:'nova'},
+      destino:'Spec aprobada de los recordatorios de cita, con sus Tasks listas para Planificación.',
+      niebla:['Recordatorio por SMS para pacientes sin WhatsApp: depende de cuántos lo usan.'],
+      issuePadre:'#140',
+      preguntas:[
+        {id:'P1', titulo:'¿Qué problema deben resolver los recordatorios?', tecnica:'lluvia', deps:[], clase:'decision',
+         opciones:[{id:'ab', texto:'Reducir inasistencias y permitir confirmar o cancelar desde el mensaje'},
+                   {id:'a', texto:'Solo reducir inasistencias con un aviso previo'},
+                   {id:'abc', texto:'Lo anterior y además una lista de espera que ocupe los huecos cancelados'}],
+         recomendada:'ab',
+         alternativas:'(a) avisar 24 h antes para reducir inasistencias · (b) confirmar o cancelar desde el mismo mensaje · (c) lista de espera que ocupa los huecos cancelados.',
+         fuera:{siOpcion:'ab', texto:'Lista de espera que ocupa los huecos cancelados', motivo:'es otra capacidad y no hace falta para reducir inasistencias'}},
+        {id:'P2', titulo:'¿Cuándo y cuántas veces se envía el recordatorio?', tecnica:'entrevista', deps:['P1'], clase:'decision',
+         pregunta:'¿Basta un recordatorio 24 h antes o quieres también uno el mismo día? ¿Hay horas en las que no se debe enviar?',
+         respuesta:'24 h antes, y otro 2 h antes solo si no confirmó. Nada entre las 21:00 y las 8:00.',
+         propuesta:'Dos envíos: 24 h antes y 2 h antes si sigue sin confirmar; nunca entre las 21:00 y las 8:00.'},
+        {id:'P3', titulo:'¿Qué puede contestar el paciente?', tecnica:'prototipo', deps:['P2'], clase:'decision',
+         artefacto:'prototype/VE-031-respuesta · dos variantes del mensaje en un teléfono simulado',
+         opciones:[{id:'A', texto:'Botones «Confirmar» y «Cancelar»; cualquier otro texto se deriva a recepción'},
+                   {id:'B', texto:'Texto libre que interpreta un agente'}],
+         recomendada:'A'},
+        {id:'P4', titulo:'¿La plantilla de WhatsApp necesita aprobación previa?', tecnica:'investigacion', deps:[], clase:'hecho',
+         hecho:'Sí. Un mensaje que inicia la empresa fuera de la ventana de 24 h exige una plantilla aprobada por Meta, y la aprobación puede tardar hasta 24 h.',
+         fuente:'WhatsApp Business Platform · documentación de plantillas de mensajes'},
+      ],
+      tasks:[
+        {id:'VE-031.1', titulo:'Programar los envíos 24 h y 2 h antes', obligatoria:true, decisiones:['P1','P2','P4'], deps:[], criterios:['Envía 24 h antes', 'Envía 2 h antes solo sin confirmación', 'Nunca entre 21:00 y 8:00']},
+        {id:'VE-031.2', titulo:'Confirmar o cancelar con botones', obligatoria:true, decisiones:['P1','P3'], deps:['VE-031.1'], criterios:['Los botones actualizan la cita', 'Otro texto llega a recepción']},
+        {id:'VE-031.3', titulo:'Panel de recordatorios enviados', obligatoria:false, decisiones:['P1'], deps:['VE-031.1'], criterios:['Lista los envíos del día con su estado']},
+      ],
+      issueBase:140,
+    },
+    MA: {
+      project:{id:'MA', nombre:'Marea', canal:'#marea'},
+      wi:{id:'MA-022', titulo:'Calcular las rutas de reparto en menos de 5 s', tipo:'Change', urgencia:'L2', alcance:'Broad', ruta:'Exploración técnica', conduce:'trazo'},
+      destino:'Spec aprobada para calcular las rutas en menos de 5 s con 500 pedidos, con sus Tasks listas para Planificación.',
+      niebla:['Rutas en tiempo real cuando un repartidor se desvía: depende de la caché que se elija.'],
+      issuePadre:'#88',
+      preguntas:[
+        {id:'P1', titulo:'¿Dónde se pierde el tiempo al calcular las rutas?', tecnica:'investigacion', deps:[], clase:'hecho',
+         hecho:'El 85 % del tiempo es la matriz de distancias: con 300 pedidos son 90 000 consultas a la API de mapas, sin caché.',
+         fuente:'Perfil del cálculo en main@7d2c1e0 · rutas/matriz.ts'},
+        {id:'P2', titulo:'¿Cómo se obtiene la matriz de distancias?', tecnica:'arena', deps:['P1'], clase:'decision',
+         opciones:[{id:'A', texto:'Caché de distancias por pares de celdas de zona, válida 24 h', modelo:'Opus 5.5'},
+                   {id:'B', texto:'Consultas por lotes al endpoint de matriz del proveedor, sin caché', modelo:'GPT 6.3 Astra'},
+                   {id:'C', texto:'Precálculo nocturno de la matriz por zona', modelo:'Grok 4.7'}],
+         recomendada:null},
+        {id:'P3', titulo:'¿Se aceptan distancias de hasta 24 h de antigüedad?', tecnica:'debate', deps:['P2'], clase:'decision',
+         rondas:[
+           {nova:'No: un corte de calle hace llegar tarde al repartidor.', trazo:'Sí, si una incidencia de tráfico invalida la celda.', sonda:'En el último mes cambió el 2 % de los pares en un día.'},
+           {nova:'Solo si la invalidación es inmediata.', trazo:'La invalidación por incidencia cubre ese caso.', sonda:'El proveedor publica las incidencias con 5 min de retraso.'},
+           {nova:'5 min siguen siendo demasiados en hora punta.', trazo:'Es aceptable frente a los 40 s actuales.', sonda:'No hay datos de hora punta.'}],
+         sintesis:['Acuerdo: el riesgo son los cortes de calle. Desacuerdo: si 24 h es aceptable.',
+                   'Acuerdo: hace falta invalidar por incidencia. Desacuerdo: si 5 min de retraso es aceptable.',
+                   'Sin acuerdo sobre la hora punta.'],
+         consenso:'Distancias válidas 24 h; una incidencia de tráfico invalida la celda',
+         opciones:[{id:'si', texto:'Distancias válidas 24 h; una incidencia de tráfico invalida la celda'},
+                   {id:'no', texto:'Sin caché en hora punta; caché de 24 h el resto del día'}],
+         recomendada:null},
+        {id:'P4', titulo:'¿Cómo se demuestra la mejora?', tecnica:'entrevista', deps:[], clase:'decision',
+         pregunta:'¿Qué umbral quieres y con qué volumen? ¿p95 o media?',
+         respuesta:'p95 por debajo de 5 s con 500 pedidos.',
+         propuesta:'Prueba de rendimiento en CI: p95 por debajo de 5 s con 500 pedidos sintéticos.'},
+      ],
+      tasks:[
+        {id:'MA-022.1', titulo:'Caché de la matriz por celdas', obligatoria:true, decisiones:['P1','P2','P3'], deps:[], criterios:['Reutiliza distancias de la caché', 'Validez de 24 h']},
+        {id:'MA-022.2', titulo:'Invalidar celdas por incidencias de tráfico', obligatoria:true, decisiones:['P3'], deps:['MA-022.1'], criterios:['Una incidencia invalida sus celdas']},
+        {id:'MA-022.3', titulo:'Prueba de rendimiento con 500 pedidos', obligatoria:true, decisiones:['P4'], deps:['MA-022.1'], criterios:['p95 < 5 s con 500 pedidos en CI']},
+      ],
+      issueBase:88,
+      reapertura:{
+        P3:{tecnica:'entrevista',
+            pregunta:'Con un máximo de 1 h por contrato, ¿mantenemos la caché o volvemos a consultas por lotes?',
+            respuesta:'Caché de 1 h, sin invalidación por incidencias.',
+            propuesta:'Distancias válidas 1 h; no se invalida por incidencias.',
+            impactos:{'MA-022.1':{tipo:'modificar', texto:'Validez de 1 h en lugar de 24 h', criterios:['Reutiliza distancias de la caché', 'Validez de 1 h']},
+                      'MA-022.2':{tipo:'cancelar', texto:'Con 1 h de validez no hace falta invalidar por incidencias'},
+                      'MA-022.3':{tipo:'sin cambios', texto:'No depende de P3'}}}},
+    },
+  };
+
+  const clon = x => JSON.parse(JSON.stringify(x));
+  const nombre = id => (MIEMBROS[id] || {nombre:id}).nombre;
+  const quien = id => MIEMBROS[id] && MIEMBROS[id].esp ? `${nombre(id)} (${MIEMBROS[id].esp})` : nombre(id);
+  const esPersona = id => !!(MIEMBROS[id] && MIEMBROS[id].persona);
+  const rolDe = (s, id) => ((MIEMBROS[id] || {}).rol || {})[s.project.id] || null;
+  const esc = s => ESCENARIOS[s.esc];
+  const P = (s, id) => s.preguntas.find(p => p.id === id);
+  const T = (s, id) => s.tasks.find(t => t.id === id);
+  const cerrada = p => p.estado === 'resuelta' || p.estado === 'fuera de alcance';
+  const ACTIVOS = ['trabajando', 'esperando a la persona', 'dudoso'];
+
+  function guion(s, p) {
+    const base = esc(s).preguntas.find(x => x.id === p.id);
+    const re = p.reabierta && esc(s).reapertura && esc(s).reapertura[p.id];
+    const g = Object.assign({}, base, re || {});
+    // Respuestas genéricas si una persona cambió la técnica propuesta.
+    const ops = g.opciones || (g.propuesta ? [{id:'prop', texto:g.propuesta}] : [{id:'hecho', texto:g.hecho}]);
+    g.opciones = ops;
+    g.pregunta = g.pregunta || `¿Cuál de estas opciones prefieres? ${ops.map(o => o.texto).join(' · ')}`;
+    g.respuesta = g.respuesta || `La primera: ${ops[0].texto}.`;
+    g.propuesta = g.propuesta || ops[0].texto;
+    g.alternativas = g.alternativas || ops.map(o => o.texto).join(' · ');
+    g.artefacto = g.artefacto || `prototype/${s.wi.id}-${p.id.toLowerCase()} · una variante por opción`;
+    g.rondas = g.rondas || [0, 1, 2].map(i => ({nova:`Posición ${i + 1} de producto.`, trazo:`Posición ${i + 1} técnica.`, sonda:`Datos de la ronda ${i + 1}.`}));
+    g.sintesis = g.sintesis || ['Sin acuerdo todavía.', 'Sin acuerdo todavía.', 'Sin acuerdo.'];
+    g.consenso = g.consenso || ops[0].texto;
+    return g;
+  }
+
+  function reloj(s) { s.min += 2; const h = Math.floor(s.min / 60), m = s.min % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+  function msg(s, autor, preg, tipo, texto, extra) { s.msgs.push(Object.assign({id:++s.seq.msg, h:reloj(s), autor, preg, tipo, texto}, extra || {})); }
+  function rechazo(s, texto) { s.aviso = {tipo:'rechazo', texto}; return s; }
+  function ok(s, texto) { s.aviso = {tipo:'ok', texto}; }
+  function nuevoRun(s, agente, preg, extra) {
+    extra = extra || {};
+    const id = 'R' + (++s.seq.run);
+    const r = {id, agente, preg, task:extra.task || null, modelo:extra.modelo ? extra.modelo + ' · alto' : MIEMBROS[agente].modelo,
+               estado:extra.estado || 'trabajando', et:'ET-' + (400 + s.seq.run), etapa:extra.etapa || 'Refinamiento', encargo:extra.encargo || null, nombre:extra.nombre || null};
+    s.runs.push(r);
+    return r;
+  }
+  function nuevoAsunto(s, a) { a.id = 'A' + (++s.seq.asunto); a.estado = 'abierto'; s.asuntos.push(a); return a; }
+  function asuntoAbierto(s, tipo) { return s.asuntos.find(a => a.tipo === tipo && a.estado === 'abierto'); }
+  function exigirPersona(s, por, que) {
+    if (!esPersona(por)) return `${quien(por)} no puede ${que}: es un acto de una persona.`;
+    if (s.app === 'cerrada' && por === 'carlos') return 'La app de Carlos está cerrada. Los agentes siguen trabajando; las decisiones esperan a que vuelva.';
+    return null;
+  }
+  function exigirGestor(s, por, que) {
+    const e = exigirPersona(s, por, que); if (e) return e;
+    const r = rolDe(s, por);
+    if (r !== 'Gestor') return `${nombre(por)} tiene el rol ${r || 'ninguno'} en ${s.project.nombre}: puede participar y proponer, pero ${que} corresponde a un Gestor.`;
+    return null;
+  }
+
+  function inicial(id) {
+    const e = ESCENARIOS[id];
+    return {
+      esc:id, min:9 * 60 + 30, app:'abierta', vistoHasta:0,
+      project:clon(e.project), wi:Object.assign(clon(e.wi), {etapa:'Triage confirmado', etapaPrevia:null}), destino:e.destino,
+      refin:{estado:'sin abrir', abiertoPor:null, planConfirmado:false},
+      preguntas:e.preguntas.map(p => ({id:p.id, titulo:p.titulo, tecnica:p.tecnica, deps:[...p.deps], clase:p.clase, estado:'sin proponer',
+                                        ronda:0, opciones:null, recomendada:null, ciega:false, sinAcuerdo:false, resolucion:null, anteriores:[], respuestas:[], reabierta:false})),
+      niebla:[...e.niebla], fuera:[], runs:[], msgs:[], prototipos:[], fuentes:[],
+      spec:{version:0, estado:null, vigente:0, impactos:null, versiones:[]},
+      tasks:[], asuntos:[], github:['Sin issue padre: mientras dura el Refinamiento, el mapa vive solo en ESF.'],
+      seq:{run:0, msg:0, asunto:0, solicitud:207}, aviso:null,
+    };
+  }
+
+  function delegar(s, p) {
+    const g = guion(s, p), t = p.tecnica, cond = s.wi.conduce;
+    if (t === 'debate') {
+      p.ronda = 1; p.estado = 'en curso';
+      ['nova', 'trazo', 'sonda'].forEach(a => nuevoRun(s, a, p.id));
+      msg(s, 'atlas', p.id, 'turno', `Ronda de debate 1 de ${MAX_RONDAS}: pido posiciones en paralelo a Nova (Product Owner), Trazo (Architect) y Sonda (Explorer).`);
+      return;
+    }
+    if (t === 'arena') {
+      p.ciega = true; p.estado = 'en curso';
+      g.opciones.forEach((o, i) => nuevoRun(s, cond, p.id, {modelo:o.modelo || ['Opus 5.5', 'GPT 6.3 Astra', 'Grok 4.7'][i % 3]}));
+      msg(s, 'atlas', p.id, 'turno', `Arena: ${g.opciones.length} Runs con modelos distintos proponen en paralelo y a ciegas. Ninguno ve a los demás, y no verás qué modelo hizo cada propuesta hasta decidir.`);
+      return;
+    }
+    const ag = t === 'lluvia' ? 'nova' : t === 'investigacion' ? 'sonda' : cond;
+    const r = nuevoRun(s, ag, p.id);
+    msg(s, 'atlas', p.id, 'turno', `Turno para ${quien(ag)}: ${TECNICAS[t].toLowerCase()} sobre ${p.id}.`);
+    if (t === 'entrevista') { r.estado = 'esperando a la persona'; p.estado = 'esperando a la persona'; msg(s, ag, p.id, 'pregunta', g.pregunta); }
+    else p.estado = 'en curso';
+  }
+
+  function avanzar(s) {
+    if (!['abierto', 'reabierto'].includes(s.refin.estado) || !s.refin.planConfirmado) return;
+    let cambio = true;
+    while (cambio) {
+      cambio = false;
+      for (const p of s.preguntas) {
+        if (p.estado !== 'propuesta' && p.estado !== 'bloqueada') continue;
+        const pend = p.deps.filter(d => !cerrada(P(s, d)));
+        if (pend.length) p.estado = 'bloqueada';
+        else { delegar(s, p); cambio = true; }
+      }
+    }
+    const redactando = s.runs.some(r => r.preg === 'SPEC' && ACTIVOS.includes(r.estado));
+    if (s.preguntas.every(cerrada) && !redactando && s.spec.estado !== 'borrador') {
+      nuevoRun(s, s.wi.conduce, 'SPEC');
+      msg(s, 'atlas', 'SPEC', 'turno', `No quedan preguntas abiertas. Turno para ${quien(s.wi.conduce)}: redactar la Spec v${s.spec.version + 1}${s.spec.version ? ' y su impacto en las Tasks' : ' y proponer las Tasks'}.`);
+    }
+  }
+
+  function entregar(s, preg) {
+    if (preg === 'SPEC') return entregarSpec(s);
+    const p = P(s, preg), g = guion(s, p);
+    const act = s.runs.filter(r => r.preg === preg && r.estado === 'trabajando');
+    if (!act.length) {
+      const dud = s.runs.find(r => r.preg === preg && r.estado === 'dudoso');
+      return rechazo(s, dud ? `${nombre(dud.agente)} no puede entregar: su Run ${dud.id} está dudoso. Hay que recuperarlo o darlo por perdido.` : `Ningún agente está trabajando en ${preg}.`);
+    }
+    const cond = s.wi.conduce;
+    switch (p.tecnica) {
+      case 'lluvia':
+        act.forEach(r => r.estado = 'entregado');
+        msg(s, act[0].agente, preg, 'propuesta', `Alternativas: ${g.alternativas} Recomiendo: ${g.opciones.find(o => o.id === (g.recomendada || g.opciones[0].id)).texto}.`);
+        p.opciones = g.opciones; p.recomendada = g.recomendada || g.opciones[0].id; p.estado = 'por decidir';
+        break;
+      case 'investigacion':
+        act.forEach(r => r.estado = 'entregado');
+        msg(s, 'sonda', preg, 'resultado', `${g.hecho || 'Hechos reunidos para decidir.'} Fuente: ${g.fuente || 'repositorio'}.`);
+        s.fuentes.push({preg, texto:g.fuente || 'repositorio'});
+        if (p.clase === 'hecho') {
+          p.estado = 'resuelta'; p.resolucion = {texto:g.hecho, por:'sonda', autoridad:'Hecho investigado, sin decisión', h:s.msgs[s.msgs.length - 1].h};
+        } else {
+          p.opciones = g.opciones; p.recomendada = g.recomendada || null; p.estado = 'por decidir';
+          msg(s, 'atlas', preg, 'evento', 'Es una pregunta de decisión: la investigación aporta hechos, pero decide una persona.');
+        }
+        break;
+      case 'prototipo':
+        act.forEach(r => r.estado = 'entregado');
+        s.prototipos.push({preg, texto:g.artefacto});
+        msg(s, act[0].agente, preg, 'propuesta', `Prototipo «${g.artefacto}». Variantes: ${g.opciones.map(o => o.id + ') ' + o.texto).join(' · ')}. Recomiendo ${g.recomendada || g.opciones[0].id}.`);
+        p.opciones = g.opciones; p.recomendada = g.recomendada || g.opciones[0].id; p.estado = 'por decidir';
+        break;
+      case 'entrevista':
+        act.forEach(r => r.estado = 'entregado');
+        msg(s, act[0].agente, preg, 'propuesta', `Propuesta de resolución: ${g.propuesta}`);
+        p.opciones = [{id:'prop', texto:g.propuesta}]; p.recomendada = 'prop'; p.estado = 'por decidir';
+        break;
+      case 'arena':
+        act.forEach(r => r.estado = 'entregado');
+        g.opciones.forEach((o, i) => msg(s, 'anonimo', preg, 'propuesta', `Propuesta ${o.id}: ${o.texto}`, {revela:quien(cond) + ' · ' + (o.modelo || act[i % act.length].modelo)}));
+        msg(s, 'atlas', preg, 'evento', 'Llegaron todas las propuestas. Los autores siguen ocultos hasta que decidas.');
+        p.opciones = g.opciones.map(o => ({id:o.id, texto:o.texto})); p.recomendada = null; p.estado = 'por decidir';
+        break;
+      case 'debate': {
+        const pos = g.rondas[p.ronda - 1];
+        ['nova', 'trazo', 'sonda'].forEach(a => { if (act.some(r => r.agente === a)) msg(s, a, preg, 'propuesta', `Ronda ${p.ronda}: ${pos[a]}`); });
+        if (p.ronda < MAX_RONDAS) {
+          msg(s, 'atlas', preg, 'turno', `Síntesis de la ronda ${p.ronda}: ${g.sintesis[p.ronda - 1]} Abro la ronda ${p.ronda + 1} de ${MAX_RONDAS}.`);
+          p.ronda++;
+        } else {
+          act.forEach(r => r.estado = 'entregado');
+          msg(s, 'atlas', preg, 'turno', `Síntesis de la ronda ${p.ronda}: ${g.sintesis[p.ronda - 1]} Se agotan las ${MAX_RONDAS} rondas sin acuerdo: presento las alternativas y decide una persona.`);
+          p.opciones = g.opciones; p.recomendada = null; p.estado = 'por decidir'; p.sinAcuerdo = true;
+        }
+        break;
+      }
+    }
+    ok(s, `${preg}: entrega registrada.`);
+    avanzar(s);
+    return s;
+  }
+
+  function entregarSpec(s) {
+    const r = s.runs.find(x => x.preg === 'SPEC' && x.estado === 'trabajando');
+    if (!r) {
+      const abiertas = s.preguntas.filter(p => !cerrada(p)).map(p => p.id);
+      return rechazo(s, abiertas.length ? `No se está redactando ninguna Spec: quedan preguntas abiertas (${abiertas.join(', ')}).` : 'No hay ninguna Spec en redacción.');
+    }
+    r.estado = 'entregado';
+    s.spec.version++; s.spec.estado = 'borrador';
+    const e = esc(s);
+    if (s.spec.version === 1) {
+      s.spec.impactos = null;
+      msg(s, r.agente, 'SPEC', 'propuesta', `Spec v1 en borrador con ${s.preguntas.filter(p => p.estado === 'resuelta').length} decisiones y ${e.tasks.length} Tasks propuestas, cada una con criterios, dependencias y las decisiones en que se basa.`);
+    } else {
+      const re = Object.values(e.reapertura)[0];
+      s.spec.impactos = clon(re.impactos);
+      msg(s, r.agente, 'SPEC', 'propuesta', `Spec v${s.spec.version} en borrador. Impacto: ${Object.entries(re.impactos).map(([k, v]) => `${k} ${v.tipo}`).join(' · ')}.`);
+    }
+    ok(s, `La Spec v${s.spec.version} está lista para revisar.`);
+    return s;
+  }
+
+  function aprobarSpec(s, por) {
+    const err = exigirGestor(s, por, 'aprobar la Spec'); if (err) return rechazo(s, err);
+    if (s.spec.estado !== 'borrador') {
+      const abiertas = s.preguntas.filter(p => !cerrada(p)).map(p => p.id);
+      return rechazo(s, abiertas.length ? `No hay Spec que aprobar: quedan preguntas abiertas (${abiertas.join(', ')}). La Spec se redacta cuando el mapa queda despejado.` : 'No hay un borrador de Spec que aprobar.');
+    }
+    const e = esc(s), v = s.spec.version;
+    s.spec.estado = 'aprobada'; s.spec.vigente = v; s.spec.versiones.push({v, por, h:null});
+    if (v === 1) {
+      s.tasks = e.tasks.map((t, i) => Object.assign(clon(t), {estado:'Sin autorizar', issue:'#' + (e.issueBase + 1 + i), commits:[], builds:0, prev:null, nota:null}));
+      msg(s, por, 'SPEC', 'decision', `Apruebo la Spec v1. Se crean ${s.tasks.length} Tasks sin autorizar. Aprobar la Spec no autoriza ninguna.`);
+      s.github = [`Issue padre ${e.issuePadre}: Spec v1 con la sección «Decisiones» (${s.preguntas.filter(p => p.estado === 'resuelta').map(p => p.id).join(', ')}), cada una con su enlace a ESF.`,
+                  `Sub-issues ${s.tasks.map(t => t.issue).join(', ')}: una por Task, con bloqueos nativos.`];
+      s.wi.etapa = 'Planificación';
+    } else {
+      const imp = s.spec.impactos, notas = [];
+      s.tasks.forEach(t => {
+        const i = imp[t.id] || {tipo:'sin cambios'};
+        if (i.tipo === 'modificar') {
+          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'detenido'; });
+          t.criterios = i.criterios || t.criterios; t.estado = 'Sin autorizar';
+          t.nota = `Autorización invalidada: ${i.texto}. ${t.commits.length ? `El commit ${t.commits[t.commits.length - 1]} sigue en la rama de integración; lo corrige el próximo Run.` : ''}`;
+          notas.push(`${t.id} se modifica y vuelve a «Sin autorizar»`);
+          s.github.push(`${t.issue}: descripción y criterios actualizados; comentario «Autorización invalidada por la Spec v${v}».`);
+        } else if (i.tipo === 'cancelar') {
+          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'detenido'; });
+          t.estado = 'Cancelada'; t.nota = `Cancelada con motivo: ${i.texto}.`;
+          notas.push(`${t.id} se cancela con motivo`);
+          s.github.push(`${t.issue}: se cierra como no planificada, con el motivo.`);
+        } else if (t.estado === 'Pausada · premisa') {
+          t.estado = t.prev; t.prev = null;
+          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'trabajando'; });
+          notas.push(`${t.id} se reanuda`);
+        }
+      });
+      msg(s, por, 'SPEC', 'decision', `Apruebo la Spec v${v}. ${notas.join('; ') || 'Ninguna Task cambia'}. Ninguna Task queda autorizada por esta aprobación.`);
+      s.github.push(`Issue padre ${e.issuePadre}: Spec v${v}. La decisión anterior queda tachada, con enlace a la nueva.`);
+      s.wi.etapa = s.wi.etapaPrevia || 'Planificación';
+    }
+    s.refin.estado = 'cerrado';
+    ok(s, `Spec v${v} aprobada por ${nombre(por)}. Las Tasks esperan su propia Autorización.`);
+    return s;
+  }
+
+  function reducir(s0, a) {
+    const s = clon(s0); s.aviso = null;
+    const por = a.por;
+    switch (a.type) {
+      case 'ABRIR_REFINAMIENTO': {
+        if (s.refin.estado !== 'sin abrir') return rechazo(s, 'El Refinamiento ya está abierto.');
+        if (s.wi.ruta === 'Directa') return rechazo(s, 'La Ruta directa no tiene Refinamiento: pasa a Planificación.');
+        const err = exigirGestor(s, por, 'abrir el Refinamiento'); if (err) return rechazo(s, err);
+        s.refin.estado = 'abierto'; s.refin.abiertoPor = por; s.wi.etapa = 'Refinamiento';
+        msg(s, por, 'WI', 'decision', `Abro el Refinamiento de ${s.wi.id}. Ruta: ${s.wi.ruta}; conduce ${quien(s.wi.conduce)}.`);
+        s.preguntas.forEach(p => { p.estado = 'propuesta'; });
+        msg(s, 'atlas', 'WI', 'propuesta', `Propongo el mapa: destino «${s.destino}» y ${s.preguntas.length} preguntas: ${s.preguntas.map(p => `${p.id} ${TECNICAS[p.tecnica]}${p.deps.length ? ' (tras ' + p.deps.join(', ') + ')' : ''}`).join(' · ')}. Confirma o cambia las técnicas.`);
+        ok(s, 'Refinamiento abierto. Atlas propone el mapa y las técnicas; falta confirmarlas.');
+        return s;
+      }
+      case 'CAMBIAR_TECNICA': {
+        const err = exigirGestor(s, por, 'cambiar la técnica'); if (err) return rechazo(s, err);
+        const p = P(s, a.preg);
+        if (s.refin.estado === 'sin abrir') return rechazo(s, 'Las técnicas se proponen al abrir el Refinamiento.');
+        if (s.refin.planConfirmado && !['propuesta', 'bloqueada'].includes(p.estado)) return rechazo(s, `${p.id} ya está en marcha con ${TECNICAS[p.tecnica]}. En este prototipo solo se cambia la técnica antes de empezar.`);
+        if (a.tecnica === p.tecnica) return s;
+        msg(s, por, p.id, 'decision', `Cambio la técnica de ${p.id}: ${TECNICAS[p.tecnica]} → ${TECNICAS[a.tecnica]}.`);
+        p.tecnica = a.tecnica;
+        ok(s, `${p.id} usará ${TECNICAS[a.tecnica]}.`);
+        avanzar(s);
+        return s;
+      }
+      case 'CONFIRMAR_PLAN': {
+        if (s.refin.estado === 'sin abrir') return rechazo(s, 'Primero hay que abrir el Refinamiento.');
+        if (s.refin.planConfirmado) return rechazo(s, 'El plan ya está confirmado.');
+        const err = exigirGestor(s, por, 'confirmar el plan'); if (err) return rechazo(s, err);
+        s.refin.planConfirmado = true;
+        msg(s, por, 'WI', 'decision', 'Confirmo el mapa y las técnicas.');
+        avanzar(s);
+        ok(s, 'Plan confirmado. Atlas delega las preguntas sin dependencias pendientes.');
+        return s;
+      }
+      case 'ENTREGAR': return entregar(s, a.preg);
+      case 'CONVERGEN': {
+        const p = P(s, a.preg);
+        if (p.tecnica !== 'debate' || p.estado !== 'en curso') return rechazo(s, 'Solo un debate en curso puede converger.');
+        const g = guion(s, p);
+        s.runs.filter(r => r.preg === p.id && r.estado === 'trabajando').forEach(r => r.estado = 'entregado');
+        msg(s, 'atlas', p.id, 'consenso', `Propuesta de consenso de los agentes en la ronda ${p.ronda}: ${g.consenso}. No es una decisión: necesita que una persona la confirme.`);
+        p.opciones = [{id:'cons', texto:g.consenso}].concat(g.opciones.filter(o => o.texto !== g.consenso));
+        p.recomendada = 'cons'; p.estado = 'por decidir';
+        ok(s, 'Los agentes convergen. La propuesta de consenso no cierra la pregunta.');
+        return s;
+      }
+      case 'RESPONDER': {
+        const p = P(s, a.preg);
+        const err = exigirPersona(s, por, 'responder la entrevista'); if (err) return rechazo(s, err);
+        if (!['Gestor', 'Colaborador'].includes(rolDe(s, por))) return rechazo(s, `${nombre(por)} tiene el rol Lector en ${s.project.nombre}: solo consulta.`);
+        if (p.estado !== 'esperando a la persona') return rechazo(s, `${p.id} no espera ninguna respuesta.`);
+        const g = guion(s, p);
+        msg(s, por, p.id, 'respuesta', a.texto || g.respuesta);
+        p.respuestas.push(a.texto || g.respuesta);
+        s.runs.filter(r => r.preg === p.id && r.estado === 'esperando a la persona').forEach(r => r.estado = 'trabajando');
+        p.estado = 'en curso';
+        ok(s, `Respuesta registrada en ${p.id}.`);
+        return s;
+      }
+      case 'COMENTAR': {
+        const r = rolDe(s, por);
+        if (!r || r === 'Lector') return rechazo(s, `${nombre(por)} tiene el rol Lector en ${s.project.nombre}: solo consulta.`);
+        if (esPersona(por) && s.app === 'cerrada' && por === 'carlos') return rechazo(s, 'La app de Carlos está cerrada.');
+        msg(s, por, a.preg, 'comentario', a.texto);
+        ok(s, 'Comentario añadido. No cambia el estado de la pregunta.');
+        return s;
+      }
+      case 'RESOLVER': {
+        const p = P(s, a.preg);
+        if (!esPersona(por)) return rechazo(s, `${quien(por)} no puede resolver ${p.id}: las decisiones del Refinamiento son siempre de una persona, también con Autoridad delegada. Puede proponer o sintetizar.`);
+        const err = exigirGestor(s, por, `resolver ${p.id}`); if (err) return rechazo(s, err);
+        if (p.estado === 'resuelta') return rechazo(s, `${p.id} ya se resolvió (${nombre(p.resolucion.por)}, ${p.resolucion.h}). Solo vale la primera decisión.`);
+        if (p.estado === 'fuera de alcance') return rechazo(s, `${p.id} está fuera de alcance.`);
+        if (!p.opciones) return rechazo(s, `${p.id} todavía no tiene propuestas que decidir.`);
+        const o = p.opciones.find(x => x.id === (a.opcion || p.recomendada || p.opciones[0].id));
+        if (!o) return rechazo(s, `${p.id} no tiene la opción «${a.opcion}».`);
+        s.runs.filter(r => r.preg === p.id && ['trabajando', 'esperando a la persona'].includes(r.estado)).forEach(r => r.estado = 'entregado');
+        msg(s, por, p.id, 'decision', `Decisión ${p.id}: ${o.texto}.`);
+        p.estado = 'resuelta'; p.resolucion = {texto:o.texto, por, autoridad:'Gestor', h:s.msgs[s.msgs.length - 1].h};
+        if (p.ciega) {
+          p.ciega = false;
+          msg(s, 'atlas', p.id, 'evento', `Se revelan los autores de la Arena: ${s.msgs.filter(m => m.preg === p.id && m.revela).map(m => m.texto.split(':')[0] + ' = ' + m.revela).join(' · ')}.`);
+        }
+        const g = guion(s, p);
+        if (g.fuera && g.fuera.siOpcion === o.id && !s.fuera.some(f => f.texto === g.fuera.texto)) {
+          s.fuera.push({texto:g.fuera.texto, motivo:g.fuera.motivo, desde:p.id, solicitud:null});
+          msg(s, s.wi.conduce, p.id, 'propuesta', `Llevo «${g.fuera.texto}» a Fuera de alcance: ${g.fuera.motivo}.`);
+        }
+        ok(s, `${p.id} resuelta por ${nombre(por)}.`);
+        avanzar(s);
+        return s;
+      }
+      case 'MARCAR_FUERA': {
+        const p = P(s, a.preg);
+        const err = exigirGestor(s, por, 'declarar algo fuera de alcance'); if (err) return rechazo(s, err);
+        if (cerrada(p)) return rechazo(s, `${p.id} ya está cerrada.`);
+        s.runs.filter(r => r.preg === p.id && ACTIVOS.includes(r.estado)).forEach(r => r.estado = 'cancelado');
+        p.estado = 'fuera de alcance';
+        s.fuera.push({texto:p.titulo, motivo:`lo decidió ${nombre(por)}`, desde:p.id, solicitud:null});
+        msg(s, por, p.id, 'decision', `${p.id} queda fuera del alcance de ${s.wi.id}.`);
+        ok(s, `${p.id} fuera de alcance. Puede originar una Solicitud relacionada.`);
+        avanzar(s);
+        return s;
+      }
+      case 'CREAR_SOLICITUD': {
+        const err = exigirPersona(s, por, 'crear una Solicitud'); if (err) return rechazo(s, err);
+        const f = s.fuera[a.i];
+        if (f.solicitud) return rechazo(s, `Ya existe la Solicitud ${f.solicitud}; no se crea otra.`);
+        f.solicitud = 'S-' + (++s.seq.solicitud);
+        msg(s, por, 'WI', 'evento', `Solicitud ${f.solicitud} «${f.texto}», relacionada con ${s.wi.id}. Entra al triage; no se autoriza nada.`);
+        ok(s, `Solicitud ${f.solicitud} creada en el triage.`);
+        return s;
+      }
+      case 'APROBAR_SPEC': return aprobarSpec(s, por);
+      case 'AUTORIZAR': {
+        const err = exigirGestor(s, por, 'autorizar'); if (err) return rechazo(s, err);
+        const ids = a.task === 'obligatorias' ? s.tasks.filter(t => t.obligatoria && t.estado === 'Sin autorizar').map(t => t.id) : [a.task];
+        if (!ids.length) return rechazo(s, 'No hay Tasks obligatorias sin autorizar.');
+        for (const id of ids) {
+          const t = T(s, id);
+          if (t.estado === 'Cancelada') return rechazo(s, `${id} está cancelada.`);
+          if (t.estado !== 'Sin autorizar') return rechazo(s, `${id} ya está autorizada. Repetir la Autorización no produce efectos.`);
+          t.estado = 'Autorizada'; t.nota = null;
+          s.github.push(`${t.issue}: comentario «Autorizada por ${nombre(por)} con la Spec v${s.spec.vigente}».`);
+        }
+        msg(s, por, 'WI', 'decision', `Autorizo ${ids.join(', ')}. Es un acto aparte de la aprobación de la Spec.`);
+        ok(s, `${ids.join(', ')} autorizadas.`);
+        return s;
+      }
+      case 'INICIAR_BUILD': {
+        const t = T(s, a.task);
+        if (t.estado === 'Pausada · premisa') return rechazo(s, `${t.id} está pausada por una premisa invalidada.`);
+        if (t.estado !== 'Autorizada') return rechazo(s, `${t.id} no está autorizada.`);
+        const pend = t.deps.filter(d => !['Verificada', 'Integrada'].includes(T(s, d).estado));
+        if (pend.length) return rechazo(s, `${t.id} espera a ${pend.join(', ')}: una dependencia pendiente impide empezar.`);
+        t.builds++; t.estado = 'En Build';
+        const r = nuevoRun(s, 'clef', null, {task:t.id, etapa:'Implementación', nombre:`Build ${t.builds}`});
+        const sha = t.builds === 1 ? '3f9a2b1' : 'b71c0d4';
+        t.commits.push(sha);
+        msg(s, 'atlas', 'WI', 'evento', `Clef empieza Build ${t.builds} de ${t.id} (Run ${r.id}) con la Spec v${s.spec.vigente}. Primer commit ${sha} en la rama de integración.`);
+        ok(s, `${t.id} en Build.`);
+        return s;
+      }
+      case 'REVISOR_DISENO': return rechazo(s, `Lumen no puede devolver ${a.task} por el diseño: una Devolución compara el cambio con la Spec aprobada. Si el diseño es lo que falla, se marca «Premisa invalidada» sobre la decisión, y lo resuelve un Gestor.`);
+      case 'MARCAR_PREMISA': {
+        const p = P(s, a.preg);
+        const r = rolDe(s, por);
+        if (!r || r === 'Lector') return rechazo(s, `${nombre(por)} tiene el rol Lector en ${s.project.nombre}: solo consulta.`);
+        if (s.refin.estado !== 'cerrado' || !s.tasks.length) return rechazo(s, 'Antes de crear las Tasks no hace falta: basta con reabrir la pregunta dentro del Refinamiento.');
+        if (p.estado !== 'resuelta') return rechazo(s, `${p.id} no tiene una decisión vigente.`);
+        if (asuntoAbierto(s, 'premisa')) return rechazo(s, 'Ya hay un Asunto de premisa invalidada abierto.');
+        const afect = s.tasks.filter(t => t.decisiones.includes(p.id) && !['Cancelada', 'Integrada'].includes(t.estado));
+        afect.forEach(t => {
+          t.prev = t.estado; t.estado = 'Pausada · premisa';
+          s.runs.filter(x => x.task === t.id && x.estado === 'trabajando').forEach(x => { x.estado = 'pausado'; });
+        });
+        const siguen = s.tasks.filter(t => !afect.includes(t) && t.estado !== 'Cancelada');
+        msg(s, por, p.id, 'bloqueo', `Premisa invalidada en ${p.id} («${p.resolucion.texto}»): ${a.motivo}`);
+        msg(s, 'atlas', p.id, 'evento', `Pauso ${afect.map(t => t.id).join(', ') || 'ninguna Task'} porque dependen de ${p.id}. ${siguen.length ? 'Siguen ' + siguen.map(t => `${t.id} (${t.estado})`).join(', ') + '.' : ''}`);
+        nuevoAsunto(s, {tipo:'premisa', preg:p.id, texto:`Premisa invalidada en ${p.id}: ${a.motivo}`, opciones:['Reabrir el Refinamiento', 'Descartar con motivo']});
+        ok(s, `Asunto abierto. ${afect.length} Tasks pausadas; las demás siguen.`);
+        return s;
+      }
+      case 'REABRIR': {
+        const err = exigirGestor(s, por, 'reabrir el Refinamiento'); if (err) return rechazo(s, err);
+        const as = asuntoAbierto(s, 'premisa'); if (!as) return rechazo(s, 'No hay ninguna premisa invalidada pendiente.');
+        as.estado = 'resuelto'; as.resolucion = `Reabrir · ${nombre(por)}`;
+        const p = P(s, as.preg);
+        p.anteriores.push(p.resolucion); p.resolucion = null; p.reabierta = true; p.opciones = null; p.recomendada = null; p.sinAcuerdo = false;
+        const re = esc(s).reapertura && esc(s).reapertura[p.id];
+        if (re) p.tecnica = re.tecnica;
+        p.estado = 'propuesta';
+        s.refin.estado = 'reabierto'; s.wi.etapaPrevia = s.wi.etapa; s.wi.etapa = 'Refinamiento reabierto';
+        msg(s, por, p.id, 'decision', `Reabro el Refinamiento sobre ${p.id}. Las Tasks pausadas siguen así hasta aprobar la Spec v${s.spec.version + 1}.`);
+        avanzar(s);
+        ok(s, `Refinamiento reabierto en ${p.id}.`);
+        return s;
+      }
+      case 'DESCARTAR_PREMISA': {
+        const err = exigirGestor(s, por, 'descartar la premisa invalidada'); if (err) return rechazo(s, err);
+        const as = asuntoAbierto(s, 'premisa'); if (!as) return rechazo(s, 'No hay ninguna premisa invalidada pendiente.');
+        as.estado = 'resuelto'; as.resolucion = `Descartada · ${nombre(por)}`;
+        s.tasks.filter(t => t.estado === 'Pausada · premisa').forEach(t => {
+          t.estado = t.prev; t.prev = null;
+          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'trabajando'; });
+        });
+        msg(s, por, as.preg, 'decision', `Descarto la premisa invalidada: ${a.motivo || 'la decisión sigue siendo válida'}. Se reanudan las Tasks pausadas.`);
+        ok(s, 'Premisa descartada. Las Tasks continúan.');
+        return s;
+      }
+      case 'CERRAR_APP':
+        if (s.app === 'cerrada') return rechazo(s, 'La app ya está cerrada.');
+        s.app = 'cerrada'; s.vistoHasta = s.msgs.length;
+        ok(s, 'Carlos cierra la app. Los Runs siguen en T3 y el estado queda en ESF.');
+        return s;
+      case 'ABRIR_APP': {
+        if (s.app === 'abierta') return rechazo(s, 'La app ya está abierta.');
+        s.app = 'abierta';
+        const nuevos = s.msgs.slice(s.vistoHasta).filter(m => m.tipo !== 'turno');
+        s.aviso = {tipo:'info', texto:`Mientras no estabas: ${nuevos.length ? nuevos.map(m => `${nombre(m.autor)} en ${m.preg}`).join(' · ') : 'nada nuevo'}. Debe actuar: ${debeActuar(s).map(d => d.quien + ', ' + d.texto).join(' · ') || 'nadie'}.`};
+        s.nuevosDesde = s.vistoHasta;
+        return s;
+      }
+      case 'DESCONECTAR': {
+        const r = s.runs.find(x => (!a.preg || x.preg === a.preg) && ['trabajando', 'esperando a la persona'].includes(x.estado) && x.etapa === 'Refinamiento');
+        if (!r) return rechazo(s, 'No hay ningún Run del Refinamiento activo que pueda desconectarse.');
+        r.prevEstado = r.estado; r.estado = 'dudoso';
+        msg(s, 'atlas', r.preg, 'evento', `${nombre(r.agente)} se desconectó (Run ${r.id}, ${r.et}). Conservo la Asignación y no lanzo sustituto mientras el Run siga dudoso.`);
+        nuevoAsunto(s, {tipo:'dudoso', run:r.id, preg:r.preg, texto:`Run dudoso: ${nombre(r.agente)} en ${r.preg}`, opciones:['Recuperar en el mismo Run', 'Dar por perdido']});
+        ok(s, `Run ${r.id} dudoso. Debe actuar un Gestor.`);
+        return s;
+      }
+      case 'RECUPERAR': {
+        const as = asuntoAbierto(s, 'dudoso'); if (!as) return rechazo(s, 'No hay ningún Run dudoso.');
+        const r = s.runs.find(x => x.id === as.run);
+        r.estado = r.prevEstado; as.estado = 'resuelto'; as.resolucion = 'Recuperado en el mismo Run';
+        msg(s, 'atlas', r.preg, 'evento', `T3 conservaba la sesión: sigue el mismo Run ${r.id} en ${r.et}, con su contexto.`);
+        ok(s, `Run ${r.id} recuperado.`);
+        return s;
+      }
+      case 'PERDIDO': {
+        const err = exigirGestor(s, por, 'dar un Run por perdido'); if (err) return rechazo(s, err);
+        const as = asuntoAbierto(s, 'dudoso'); if (!as) return rechazo(s, 'No hay ningún Run dudoso.');
+        const r = s.runs.find(x => x.id === as.run);
+        r.estado = 'perdido'; as.estado = 'resuelto'; as.resolucion = `Dado por perdido · ${nombre(por)}`;
+        const p = P(s, r.preg);
+        const encargo = {
+          destino:s.destino,
+          decisiones:s.preguntas.filter(x => x.estado === 'resuelta').map(x => `${x.id}: ${x.resolucion.texto}`),
+          pregunta:p ? `${p.id} ${p.titulo} (${TECNICAS[p.tecnica]})` : 'Redactar la Spec',
+          respuestas:p ? [...p.respuestas] : [],
+          excluye:`la transcripción de ${r.id}`,
+        };
+        const yaRespondida = p && p.respuestas.length && r.prevEstado === 'trabajando';
+        const n = nuevoRun(s, r.agente, r.preg, {modelo:null, estado:yaRespondida || !p || p.tecnica !== 'entrevista' ? 'trabajando' : 'esperando a la persona', encargo});
+        if (p) p.estado = n.estado === 'trabajando' ? 'en curso' : 'esperando a la persona';
+        msg(s, 'atlas', r.preg, 'evento', `Run ${n.id} nuevo para ${nombre(r.agente)} (${n.et}). Su Encargo reúne el destino, ${encargo.decisiones.length} decisiones vigentes${encargo.respuestas.length ? ', las respuestas que ya diste' : ''} y la pregunta. No incluye ${encargo.excluye}.`);
+        if (n.estado === 'esperando a la persona') msg(s, r.agente, r.preg, 'pregunta', guion(s, p).pregunta);
+        ok(s, yaRespondida ? 'Run nuevo. No vuelve a preguntar lo que ya respondiste.' : 'Run nuevo con el Encargo armado desde el mapa.');
+        return s;
+      }
+      case 'RESET': return inicial(a.esc);
+    }
+    return rechazo(s, 'Acción desconocida: ' + a.type);
+  }
+
+  function debeActuar(s) {
+    const out = [];
+    s.asuntos.filter(a => a.estado === 'abierto').forEach(a => out.push({quien:'Un Gestor', texto:`${a.texto} (${a.opciones.join(' / ')})`, humano:true}));
+    if (s.refin.estado === 'sin abrir') out.push({quien:'Un Gestor', texto:'abrir el Refinamiento', humano:true});
+    else if (!s.refin.planConfirmado) out.push({quien:'Un Gestor', texto:'confirmar el mapa y las técnicas', humano:true});
+    s.preguntas.filter(p => p.estado === 'esperando a la persona').forEach(p => out.push({quien:'Carlos', texto:`responder a ${nombre(s.runs.find(r => r.preg === p.id && r.estado === 'esperando a la persona').agente)} en ${p.id}`, humano:true}));
+    s.preguntas.filter(p => p.estado === 'por decidir').forEach(p => out.push({quien:'Carlos', texto:`decidir ${p.id}${p.sinAcuerdo ? ' (debate sin acuerdo)' : ''}`, humano:true}));
+    if (s.spec.estado === 'borrador') out.push({quien:'Carlos', texto:`revisar y aprobar la Spec v${s.spec.version}`, humano:true});
+    const sinAut = s.tasks.filter(t => t.estado === 'Sin autorizar').map(t => t.id);
+    if (sinAut.length && s.refin.estado === 'cerrado') out.push({quien:'Un Gestor', texto:`autorizar ${sinAut.join(', ')} (acto aparte de aprobar la Spec)`, humano:true});
+    const ag = {};
+    s.runs.filter(r => r.estado === 'trabajando').forEach(r => { (ag[r.agente] = ag[r.agente] || new Set()).add(r.preg || r.task); });
+    Object.entries(ag).forEach(([k, v]) => out.push({quien:nombre(k), texto:`${nombre(k)} trabaja en ${[...v].join(', ')}`, humano:false}));
+    return out;
+  }
+
+  return {inicial, reducir, debeActuar, guion, TECNICAS, MIEMBROS, ESCENARIOS, MAX_RONDAS, nombre, quien};
+})();
+if (typeof module !== 'undefined') module.exports = Modelo;
+</script>
+
+<div class="page">
+  <div class="left">
+    <div class="box intro">
+      <h1>PROTOTIPO · Refinar un Work Item con varios agentes</h1>
+      <p>Pulsa botones y observa cómo una pregunta abierta llega a una Spec y a unas Tasks. Es la vista dedicada del Refinamiento sobre el mismo Thread de trabajo del Work Item, con datos ficticios de Ventanilla (A) y Marea (B).</p>
+      <div class="q"><b>Pregunta:</b> ¿Cómo se refina un Work Item con varios agentes hasta obtener una Spec y unas Tasks? ¿Qué proponen los agentes y qué decide una persona? ¿Cómo se retoma una sesión interrumpida y qué pasa si se invalida una premisa con las Tasks ya creadas?</div>
+      <details><summary>Reglas acordadas en la primera ronda</summary>
+        <ul>
+          <li>La vista de Refinamiento muestra el Thread del Work Item filtrado por la etapa. Tiene tres zonas: mapa, conversación y artefactos.</li>
+          <li>El mapa tiene un destino, preguntas con estado y dependencias, «Aún sin precisar» y «Fuera de alcance». Solo vive en ESF hasta aprobar la Spec.</li>
+          <li>Hay seis técnicas: Entrevista, Lluvia de ideas, Investigación, Prototipo, Debate (hasta 3 rondas) y Arena (a ciegas). Atlas las propone y una persona las confirma.</li>
+          <li>Los agentes proponen. Solo la Investigación de un hecho se resuelve sin persona. Toda decisión la toma un Gestor, también tras un consenso entre agentes.</li>
+          <li>Cada Turno de un agente es un Run del Refinamiento del Work Item, con su Execution Thread.</li>
+          <li>El estado vive en ESF. Un Run perdido se sustituye por otro con un Encargo armado desde el mapa, sin la transcripción, y no se repite lo ya respondido.</li>
+          <li>Con el mapa despejado, el que conduce redacta la Spec y las Tasks. Al pulsar «Aprobar Spec y crear Tasks» nacen las Tasks sin autorizar.</li>
+          <li>Una «Premisa invalidada» pausa solo las Tasks que dependen de esa decisión. Un Gestor reabre o descarta, y la Spec conserva sus versiones.</li>
+          <li>Aprobar la Spec, autorizar y revisar el código son actos distintos.</li>
+        </ul>
+      </details>
+      <details><summary>Lo que el prototipo da por supuesto (para validar)</summary>
+        <ul>
+          <li>En la Cola de atención, todo el Refinamiento cuenta como <b>un solo Asunto</b> con su número de decisiones pendientes. La premisa invalidada y el Run dudoso son Asuntos aparte.</li>
+          <li>Los prototipos se guardan en una rama desechable <code>prototype/…</code> del Repository, sin PR, y se enlazan desde el mensaje. Las fuentes de una Investigación se enlazan como artefacto.</li>
+          <li>La Arena usa la Bot Persona que conduce con tres modelos distintos. Los modelos se revelan al decidir.</li>
+          <li>Un debate usa un Run por participante durante sus rondas, igual que una entrevista conserva su Run durante los turnos.</li>
+          <li>La técnica de una pregunta solo puede cambiarse antes de que empiece.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="box toolbar" id="toolbar"></div>
+    <div class="app" id="app"></div>
+    <div class="box">
+      <h2>Acciones libres</h2>
+      <div class="free" id="free"></div>
+      <p class="small">Las acciones de una pregunta están bajo su conversación. Las de una Task, en la columna de artefactos. Las personas actúan como quien elijas en «Actuar como».</p>
+    </div>
+  </div>
+  <div class="right">
+    <div class="box"><h2>Recorridos guiados</h2><div id="walk"></div></div>
+    <div class="box"><h2>Estado completo</h2><div id="state"></div></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   PÁGINA: dibuja el estado y envía acciones al módulo. Desechable.
+   ============================================================ */
+const M = Modelo;
+const ui = {esc:'VE', actor:'carlos', sel:'WI', walk:null, step:0, results:[], prevRows:{}};
+let S = M.inicial('VE');
+
+const h = x => String(x ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+const B = (label, action, cls) => `<button class="${cls || ''}" data-a='${h(JSON.stringify(action)).replace(/'/g, '&#39;')}'>${label}</button>`;
+
+function dispatch(a) { S = M.reducir(S, a); if (a.type === 'RESET') { ui.sel = 'WI'; } render(); return S.aviso; }
+
+const WALKS = {
+  producto:{esc:'VE', titulo:'Producto · Ventanilla',
+    desc:'Feature L3 Broad: Ruta de definición de producto, conducida por Nova (Product Owner). Recorre una lluvia de ideas, una investigación sin persona, una entrevista y un prototipo hasta la Spec.',
+    watch:'Fíjate en que «Fuera de alcance» genera una Solicitud sin autorizar nada, en que P4 se resuelve sola porque es un hecho, y en que al aprobar la Spec las Tasks nacen «Sin autorizar».',
+    steps:[
+      ['Carlos abre el Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
+      ['Carlos confirma el mapa y las técnicas', {type:'CONFIRMAR_PLAN', por:'carlos'}],
+      ['Nova entrega la lluvia de ideas (P1)', {type:'ENTREGAR', preg:'P1'}],
+      ['Carlos decide P1: (a) + (b)', {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}],
+      ['Carlos crea una Solicitud con la lista de espera', {type:'CREAR_SOLICITUD', i:0, por:'carlos'}],
+      ['Sonda entrega la investigación (P4)', {type:'ENTREGAR', preg:'P4'}],
+      ['Carlos responde a Nova (P2)', {type:'RESPONDER', preg:'P2', por:'carlos'}],
+      ['Nova propone la resolución de P2', {type:'ENTREGAR', preg:'P2'}],
+      ['Carlos acepta P2', {type:'RESOLVER', preg:'P2', por:'carlos'}],
+      ['Nova entrega el prototipo (P3)', {type:'ENTREGAR', preg:'P3'}],
+      ['Carlos elige la variante A', {type:'RESOLVER', preg:'P3', opcion:'A', por:'carlos'}],
+      ['Nova entrega la Spec v1 y las Tasks', {type:'ENTREGAR', preg:'SPEC'}],
+      ['Carlos: «Aprobar Spec y crear Tasks»', {type:'APROBAR_SPEC', por:'carlos'}],
+    ]},
+  tecnica:{esc:'MA', titulo:'Técnica · Marea',
+    desc:'Change L2 Broad: Ruta de exploración técnica, conducida por Trazo (Architect). Recorre una investigación, una Arena a ciegas, un debate que agota tres rondas y una entrevista.',
+    watch:'En la Arena, los autores aparecen anónimos hasta que Carlos decide. El debate termina sin acuerdo y la decisión pasa a Carlos. Autorizar es un paso aparte.',
+    steps:[
+      ['Carlos abre el Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
+      ['Carlos confirma el mapa y las técnicas', {type:'CONFIRMAR_PLAN', por:'carlos'}],
+      ['Sonda entrega la investigación (P1)', {type:'ENTREGAR', preg:'P1'}],
+      ['Los tres Runs de la Arena entregan (P2)', {type:'ENTREGAR', preg:'P2'}],
+      ['Carlos elige la propuesta A', {type:'RESOLVER', preg:'P2', opcion:'A', por:'carlos'}],
+      ['Debate, ronda 1 (P3)', {type:'ENTREGAR', preg:'P3'}],
+      ['Debate, ronda 2', {type:'ENTREGAR', preg:'P3'}],
+      ['Debate, ronda 3: sin acuerdo', {type:'ENTREGAR', preg:'P3'}],
+      ['Carlos decide P3: 24 h con invalidación', {type:'RESOLVER', preg:'P3', opcion:'si', por:'carlos'}],
+      ['Carlos responde a Trazo (P4)', {type:'RESPONDER', preg:'P4', por:'carlos'}],
+      ['Trazo propone la resolución de P4', {type:'ENTREGAR', preg:'P4'}],
+      ['Carlos acepta P4', {type:'RESOLVER', preg:'P4', por:'carlos'}],
+      ['Trazo entrega la Spec v1 y las Tasks', {type:'ENTREGAR', preg:'SPEC'}],
+      ['Carlos: «Aprobar Spec y crear Tasks»', {type:'APROBAR_SPEC', por:'carlos'}],
+      ['Carlos autoriza las obligatorias, en un acto aparte', {type:'AUTORIZAR', task:'obligatorias', por:'carlos'}],
+    ]},
+  interrupcion:{esc:'VE', titulo:'Sesión interrumpida',
+    desc:'Ventanilla a mitad de la entrevista de P2. Carlos cierra la app y Sonda termina mientras tanto. Al volver, Nova se desconecta con la respuesta ya dada y el Run se da por perdido.',
+    watch:'Al volver, la app resume lo ocurrido y quién debe actuar. El Run nuevo de Nova recibe un Encargo con la respuesta de Carlos y propone sin volver a preguntar. Si T3 conserva la sesión, «Recuperar en el mismo Run» continúa el mismo Run.',
+    pre:[{type:'ABRIR_REFINAMIENTO', por:'carlos'}, {type:'CONFIRMAR_PLAN', por:'carlos'}, {type:'ENTREGAR', preg:'P1'}, {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}],
+    steps:[
+      ['Carlos cierra la app', {type:'CERRAR_APP'}],
+      ['Sonda entrega P4 mientras tanto', {type:'ENTREGAR', preg:'P4'}],
+      ['Carlos vuelve a abrir la app', {type:'ABRIR_APP'}],
+      ['Carlos responde a Nova (P2)', {type:'RESPONDER', preg:'P2', por:'carlos'}],
+      ['Nova se desconecta antes de proponer', {type:'DESCONECTAR', preg:'P2'}],
+      ['Nova intenta entregar: no puede', {type:'ENTREGAR', preg:'P2'}],
+      ['T3 perdió la sesión: Carlos da el Run por perdido', {type:'PERDIDO', por:'carlos'}],
+      ['El nuevo Run de Nova propone sin volver a preguntar', {type:'ENTREGAR', preg:'P2'}],
+      ['Carlos acepta P2', {type:'RESOLVER', preg:'P2', por:'carlos'}],
+    ]},
+  premisa:{esc:'MA', titulo:'Premisa invalidada',
+    desc:'Marea con la Spec v1 aprobada, MA-022.1 en Build y un commit en la rama. Clef descubre que el contrato con el proveedor de mapas prohíbe guardar distancias más de 1 h, lo que rompe la decisión P3.',
+    watch:'Solo se pausan las Tasks que referencian P3; MA-022.3 sigue. La Spec v2 modifica MA-022.1, que pierde su Autorización, y cancela MA-022.2 con motivo. El commit no se reescribe: lo corrige el Build 2.',
+    pre:'tecnica+build',
+    steps:[
+      ['Lumen intenta devolver MA-022.1 por el diseño', {type:'REVISOR_DISENO', task:'MA-022.1'}],
+      ['Clef marca la premisa P3 como invalidada', {type:'MARCAR_PREMISA', preg:'P3', por:'clef', motivo:'el contrato con el proveedor de mapas prohíbe guardar distancias más de 1 h.'}],
+      ['Atlas intenta arrancar MA-022.2', {type:'INICIAR_BUILD', task:'MA-022.2'}],
+      ['Carlos reabre el Refinamiento sobre P3', {type:'REABRIR', por:'carlos'}],
+      ['Carlos responde a Trazo (P3)', {type:'RESPONDER', preg:'P3', por:'carlos'}],
+      ['Trazo propone la resolución de P3', {type:'ENTREGAR', preg:'P3'}],
+      ['Carlos acepta la nueva P3', {type:'RESOLVER', preg:'P3', por:'carlos'}],
+      ['Trazo entrega la Spec v2 con su impacto', {type:'ENTREGAR', preg:'SPEC'}],
+      ['Carlos aprueba la Spec v2', {type:'APROBAR_SPEC', por:'carlos'}],
+      ['Atlas intenta arrancar MA-022.1 sin Autorización', {type:'INICIAR_BUILD', task:'MA-022.1'}],
+      ['Carlos autoriza de nuevo MA-022.1', {type:'AUTORIZAR', task:'MA-022.1', por:'carlos'}],
+      ['Atlas arranca el Build 2 de MA-022.1', {type:'INICIAR_BUILD', task:'MA-022.1'}],
+    ]},
+  prohibido:{esc:'VE', titulo:'Lo que no se puede',
+    desc:'Intentos que deberían fallar: un agente o una Colaboradora que abre o decide, la Spec pedida antes de tiempo y una decisión repetida.',
+    watch:'Cada intento ilegal deja el estado intacto y explica por qué. Lía puede comentar en P1, pero no decidir.',
+    steps:[
+      ['Atlas intenta abrir el Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'atlas'}],
+      ['Lía (Colaboradora) intenta abrirlo', {type:'ABRIR_REFINAMIENTO', por:'lia'}],
+      ['Carlos lo abre', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
+      ['Carlos confirma el mapa', {type:'CONFIRMAR_PLAN', por:'carlos'}],
+      ['Nova entrega la lluvia de ideas (P1)', {type:'ENTREGAR', preg:'P1'}],
+      ['Atlas intenta resolver P1', {type:'RESOLVER', preg:'P1', por:'atlas'}],
+      ['Lía comenta en P1', {type:'COMENTAR', preg:'P1', por:'lia', texto:'En recepción se olvidan de llamar; (b) ahorra llamadas.'}],
+      ['Lía intenta resolver P1', {type:'RESOLVER', preg:'P1', por:'lia'}],
+      ['Carlos intenta aprobar la Spec ya', {type:'APROBAR_SPEC', por:'carlos'}],
+      ['Carlos resuelve P1', {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}],
+      ['Carlos repite la decisión de P1 (doble clic)', {type:'RESOLVER', preg:'P1', opcion:'a', por:'carlos'}],
+    ]},
+};
+
+function prepararWalk(w) {
+  let s = M.inicial(w.esc);
+  let pre = w.pre || [];
+  if (pre === 'tecnica+build') pre = WALKS.tecnica.steps.map(x => x[1]).concat([{type:'INICIAR_BUILD', task:'MA-022.1'}]);
+  pre.forEach(a => { s = M.reducir(s, a); });
+  s.aviso = null;
+  return s;
+}
+
+function startWalk(k) {
+  ui.walk = k; ui.step = 0; ui.results = []; ui.esc = WALKS[k].esc;
+  S = prepararWalk(WALKS[k]); ui.sel = 'WI'; ui.prevRows = {};
+  render();
+}
+
+function stepWalk(i) {
+  const w = WALKS[ui.walk];
+  if (i !== ui.step) return;
+  const a = w.steps[i][1];
+  const pregs = a.preg ? a.preg : (a.task ? 'WI' : null);
+  const av = dispatch(a);
+  ui.results[i] = av;
+  if (pregs && (a.preg)) ui.sel = a.preg;
+  ui.step++;
+  render();
+}
+
+/* ---------- render ---------- */
+function pillEstado(e) {
+  const map = {'resuelta':'ok', 'fuera de alcance':'', 'por decidir':'me', 'esperando a la persona':'me', 'en curso':'acc', 'bloqueada':'', 'propuesta':'', 'sin proponer':''};
+  return `<span class="pill ${map[e] ?? ''}">${h(e)}</span>`;
+}
+function turnoCls(e) { return {trabajando:'trabajando', 'esperando a la persona':'esperando', dudoso:'dudoso', perdido:'perdido', cancelado:'cancelado', detenido:'detenido'}[e] || ''; }
+
+function renderToolbar() {
+  document.getElementById('toolbar').innerHTML =
+    `<span class="small">Escenario</span><span class="seg">${B('Ventanilla · producto', {ui:'esc', v:'VE'}, ui.esc === 'VE' ? 'on' : '')}${B('Marea · técnica', {ui:'esc', v:'MA'}, ui.esc === 'MA' ? 'on' : '')}</span>
+     <span class="small">Actuar como</span><span class="seg">${[['carlos', 'Carlos · Gestor'], ['lia', S.esc === 'VE' ? 'Lía · Colaboradora' : 'Lía · Lectora'], ['atlas', 'Atlas · Orchestrator']].map(([k, l]) => B(l, {ui:'actor', v:k}, ui.actor === k ? 'on' : '')).join('')}</span>
+     ${B('Reiniciar', {ui:'reset'})}`;
+}
+
+function renderApp() {
+  const s = S;
+  const debe = M.debeActuar(s);
+  const humanos = debe.filter(d => d.humano), agentes = debe.filter(d => !d.humano);
+  const pendRef = s.preguntas.filter(p => ['por decidir', 'esperando a la persona'].includes(p.estado)).length + (s.spec.estado === 'borrador' ? 1 : 0);
+  const asuntos = s.asuntos.filter(a => a.estado === 'abierto');
+  const cola = [];
+  if (pendRef) cola.push(`Tú decides · Refinamiento ${s.wi.id}: ${pendRef} pendiente${pendRef > 1 ? 's' : ''}`);
+  asuntos.forEach(a => cola.push(`Tú decides · ${a.texto}`));
+  let html = `<div class="ahdr">
+    <div class="crumb">${h(s.project.canal)} › <b>${h(s.wi.id)} ${h(s.wi.titulo)}</b> › Refinamiento · el Thread del Work Item filtrado por etapa</div>
+    <div class="chips"><span class="pill">${h(s.wi.tipo)} · ${h(s.wi.urgencia)} · ${h(s.wi.alcance)}</span><span class="pill acc">Ruta: ${h(s.wi.ruta)}</span>
+      <span class="pill">Conduce: ${h(M.quien(s.wi.conduce))}</span><span class="pill">Etapa: ${h(s.wi.etapa)}</span>
+      <span class="pill ${s.refin.estado === 'cerrado' ? 'ok' : s.refin.estado === 'sin abrir' ? '' : 'acc'}">Refinamiento: ${h(s.refin.estado)}</span>
+      <span class="pill">Spec: ${s.spec.version ? 'v' + s.spec.version + ' ' + h(s.spec.estado) : '—'}</span></div>
+    <div class="debe">Debe actuar: ${humanos.length ? humanos.map(d => `<b>${h(d.quien)}</b> · ${h(d.texto)}`).join(' · ') : 'ninguna persona'}${agentes.length ? ` <span class="small">· En curso: ${agentes.map(d => h(d.texto)).join(' · ')}</span>` : ''}</div>
+    <div class="colastrip">Cola de atención: ${cola.length ? cola.map(h).join(' · ') : 'vacía'}</div>
+  </div>`;
+  if (s.aviso) html += `<div class="aviso ${s.aviso.tipo}">${h(s.aviso.texto)}</div>`;
+  html += `<div class="view"><div class="col">${renderMapa()}</div><div class="col">${renderConv()}</div><div class="col">${renderArt()}</div></div>`;
+  if (s.app === 'cerrada') html += `<div class="cerrada"><div>La app de Carlos está cerrada</div><div class="small">Los agentes siguen en T3 y el estado queda en ESF.</div>${B('Volver a abrir la app', {type:'ABRIR_APP'}, 'primary')}</div>`;
+  document.getElementById('app').innerHTML = html;
+}
+
+function renderMapa() {
+  const s = S;
+  let o = `<h3 style="margin-top:0">Destino</h3><div class="dest">${h(s.destino)}</div>`;
+  o += `<h3>Preguntas</h3>`;
+  if (s.refin.estado === 'sin abrir') o += `<div class="small">Se proponen al abrir el Refinamiento.</div>`;
+  else s.preguntas.forEach(p => {
+    const runs = s.runs.filter(r => r.preg === p.id);
+    o += `<div class="preg ${ui.sel === p.id ? 'on' : ''}" data-sel="${p.id}">
+      <div class="r"><b>${p.id}</b><span class="pill acc">${h(M.TECNICAS[p.tecnica])}</span>${pillEstado(p.estado)}${p.reabierta ? '<span class="pill warn">reabierta</span>' : ''}${p.tecnica === 'debate' && p.ronda ? `<span class="pill">ronda ${Math.min(p.ronda, M.MAX_RONDAS)}/${M.MAX_RONDAS}</span>` : ''}</div>
+      <div class="t">${h(p.titulo)}</div>
+      ${p.deps.length ? `<div class="small">Tras ${p.deps.join(', ')}</div>` : ''}
+      ${p.resolucion ? `<div class="small">✓ ${h(p.resolucion.texto)} · ${h(M.nombre(p.resolucion.por))}</div>` : ''}
+      ${runs.length ? `<div class="turnos">${runs.map(r => `<span class="turno ${turnoCls(r.estado)}" title="${h(r.et)}">${p.ciega ? 'Run ' + r.id.slice(1) : h(M.nombre(r.agente))} · ${h(r.estado)}</span>`).join('')}</div>` : ''}
+    </div>`;
+  });
+  o += `<h3>Decisiones</h3>`;
+  const dec = s.preguntas.filter(p => p.estado === 'resuelta' || p.anteriores.length);
+  o += dec.length ? dec.map(p => `${p.anteriores.map(x => `<div class="lin" style="text-decoration:line-through;color:var(--dim)">${p.id}: ${h(x.texto)}</div>`).join('')}${p.resolucion ? `<div class="lin"><b>${p.id}</b> ${h(p.resolucion.texto)} <span class="g">· ${h(p.resolucion.autoridad)}</span></div>` : ''}`).join('') : '<div class="small">Ninguna todavía.</div>';
+  o += `<h3>Aún sin precisar</h3>` + s.niebla.map(n => `<div class="lin g">${h(n)}</div>`).join('');
+  o += `<h3>Fuera de alcance</h3>` + (s.fuera.length ? s.fuera.map((f, i) => `<div class="lin">${h(f.texto)} <span class="g">· ${h(f.motivo)}</span><br>${f.solicitud ? `<span class="pill ok">Solicitud ${f.solicitud}</span>` : B('Crear Solicitud relacionada', {type:'CREAR_SOLICITUD', i, por:'@actor'})}</div>`).join('') : '<div class="small">Nada todavía.</div>');
+  return o;
+}
+
+function renderConv() {
+  const s = S;
+  const filtros = [['WI', 'Todo el Thread']].concat(s.preguntas.map(p => [p.id, p.id]), [['SPEC', 'Spec']]);
+  let o = `<div class="filt">${filtros.map(([k, l]) => `<button class="${ui.sel === k ? 'on' : ''}" data-sel="${k}">${l}</button>`).join('')}</div>`;
+  const p = s.preguntas.find(x => x.id === ui.sel);
+  if (p) o += `<div class="phdr"><div class="t">${p.id} · ${h(p.titulo)}</div><div class="small">${h(M.TECNICAS[p.tecnica])} · ${h(p.estado)}${p.sinAcuerdo ? ' · debate sin acuerdo tras 3 rondas' : ''}</div></div>`;
+  const ms = s.msgs.filter(m => ui.sel === 'WI' || m.preg === ui.sel);
+  const tipoTxt = {decision:'Decisión', propuesta:'Propuesta', pregunta:'Pregunta', respuesta:'Respuesta', resultado:'Resultado', turno:'Turno', evento:'Evento', consenso:'Propuesta de consenso', comentario:'Comentario', bloqueo:'Bloqueo'};
+  o += `<div class="msgs">${ms.length ? ms.map(m => {
+    const autor = m.autor === 'anonimo' ? (p && !p.ciega && m.revela ? `${m.revela}` : 'Propuesta anónima') : M.quien(m.autor);
+    const nuevo = S.nuevosDesde != null && S.msgs.indexOf(m) >= S.nuevosDesde;
+    return `<div class="msg ${m.tipo} ${nuevo ? 'nuevo' : ''}"><div class="h"><b>${h(autor)}</b><span>${m.h}</span><span class="pill">${tipoTxt[m.tipo] || m.tipo}</span>${ui.sel === 'WI' ? `<span class="pill">${m.preg}</span>` : ''}</div>${h(m.texto)}</div>`;
+  }).join('') : '<div class="small">Sin mensajes en este filtro.</div>'}</div>`;
+  o += renderAcciones(p);
+  return o;
+}
+
+function renderAcciones(p) {
+  const s = S;
+  const rows = [];
+  if (!p) {
+    if (ui.sel === 'SPEC') {
+      if (s.runs.some(r => r.preg === 'SPEC' && r.estado === 'trabajando')) rows.push(['Agentes', B(`${M.nombre(s.wi.conduce)} entrega la Spec`, {type:'ENTREGAR', preg:'SPEC'})]);
+      if (s.spec.estado === 'borrador') rows.push(['Decidir', B(s.spec.version === 1 ? 'Aprobar Spec y crear Tasks' : `Aprobar Spec v${s.spec.version}`, {type:'APROBAR_SPEC', por:'@actor'}, 'primary')]);
+    }
+    return rows.length ? `<div class="acts">${rows.map(([l, b]) => `<div class="row"><span class="lbl">${l}</span>${b}</div>`).join('')}</div>` : '';
+  }
+  const trabajando = s.runs.filter(r => r.preg === p.id && r.estado === 'trabajando');
+  if (trabajando.length) {
+    const quien = p.ciega ? 'Los Runs de la Arena' : [...new Set(trabajando.map(r => M.nombre(r.agente)))].join(', ');
+    rows.push(['Agentes', B(`${quien} entrega${trabajando.length > 1 ? 'n' : ''}${p.tecnica === 'debate' ? ' la ronda ' + p.ronda : ''}`, {type:'ENTREGAR', preg:p.id}) + (p.tecnica === 'debate' ? B('Los agentes convergen', {type:'CONVERGEN', preg:p.id}) : '')]);
+  }
+  if (p.estado === 'esperando a la persona') rows.push(['Responder', B(`«${M.guion(s, p).respuesta}»`, {type:'RESPONDER', preg:p.id, por:'@actor'}, 'primary')]);
+  if (p.estado === 'por decidir') rows.push(['Decidir', p.opciones.map(o => B(`${o.id === p.recomendada ? '★ ' : ''}${o.texto}`, {type:'RESOLVER', preg:p.id, opcion:o.id, por:'@actor'}, o.id === p.recomendada ? 'primary' : '')).join('')]);
+  if (!['resuelta', 'fuera de alcance'].includes(p.estado) && s.refin.estado !== 'sin abrir') {
+    rows.push(['Participar', B('Comentar', {type:'COMENTAR', preg:p.id, por:'@actor', texto:'Un dato más para tener en cuenta.'}) + B('Fuera de alcance', {type:'MARCAR_FUERA', preg:p.id, por:'@actor'})]);
+  }
+  if (['propuesta', 'bloqueada'].includes(p.estado)) {
+    rows.push(['Técnica', `<select data-tec="${p.id}">${Object.entries(M.TECNICAS).map(([k, l]) => `<option value="${k}" ${k === p.tecnica ? 'selected' : ''}>${l}</option>`).join('')}</select>`]);
+  }
+  if (s.runs.some(r => r.preg === p.id && ['trabajando', 'esperando a la persona'].includes(r.estado))) rows.push(['Fallos', B('Desconectar al agente', {type:'DESCONECTAR', preg:p.id})]);
+  if (p.estado === 'resuelta' && s.refin.estado === 'cerrado') rows.push(['Tras crear Tasks', B('Clef marca premisa invalidada', {type:'MARCAR_PREMISA', preg:p.id, por:'clef', motivo:'la realidad contradice esta decisión.'}, 'warn') + B('Marcarla como yo', {type:'MARCAR_PREMISA', preg:p.id, por:'@actor', motivo:'la realidad contradice esta decisión.'})]);
+  return rows.length ? `<div class="acts">${rows.map(([l, b]) => `<div class="row"><span class="lbl">${l}</span>${b}</div>`).join('')}</div>` : '';
+}
+
+function renderArt() {
+  const s = S, e = M.ESCENARIOS[s.esc];
+  let o = `<h3 style="margin-top:0">Spec</h3>`;
+  if (!s.spec.version) o += `<div class="small">Se redacta cuando no quedan preguntas abiertas.</div>`;
+  else {
+    o += `<div class="art"><div class="t">Spec v${s.spec.version} · ${h(s.spec.estado)}${s.spec.vigente && s.spec.vigente !== s.spec.version ? ` · vigente v${s.spec.vigente}` : ''}</div>
+      <div class="small">Decisiones: ${s.preguntas.filter(p => p.resolucion).map(p => p.id).join(', ')}</div>
+      ${s.spec.versiones.map(v => `<div class="small">v${v.v} aprobada por ${h(M.nombre(v.por))}</div>`).join('')}
+      ${s.spec.impactos && s.spec.estado === 'borrador' ? Object.entries(s.spec.impactos).map(([k, v]) => `<div class="imp ${v.tipo === 'sin cambios' ? 'sin' : v.tipo}">${k}: ${h(v.tipo)} · ${h(v.texto)}</div>`).join('') : ''}
+      ${s.spec.estado === 'borrador' ? `<div style="margin-top:5px">${B(s.spec.version === 1 ? 'Aprobar Spec y crear Tasks' : `Aprobar Spec v${s.spec.version}`, {type:'APROBAR_SPEC', por:'@actor'}, 'primary')}</div>` : ''}</div>`;
+  }
+  o += `<h3>Tasks</h3>`;
+  if (s.tasks.length) o += s.tasks.map(t => `<div class="task"><div><b>${t.id}</b> ${h(t.titulo)}</div>
+      <div class="r"><span class="pill ${t.estado === 'Autorizada' || t.estado === 'En Build' ? 'ok' : t.estado.startsWith('Pausada') ? 'warn' : t.estado === 'Cancelada' ? 'bad' : ''}">${h(t.estado)}</span><span class="pill">${t.obligatoria ? 'obligatoria' : 'opcional'}</span><span class="pill">${t.issue}</span>
+      <span class="small">usa ${t.decisiones.join(', ')}${t.deps.length ? ' · tras ' + t.deps.join(', ') : ''}</span></div>
+      <div class="small">${h(t.criterios.join(' · '))}</div>
+      ${t.nota ? `<div class="imp modificar">${h(t.nota)}</div>` : ''}
+      <div class="r">${t.estado === 'Sin autorizar' ? B('Autorizar', {type:'AUTORIZAR', task:t.id, por:'@actor'}) : ''}${t.estado === 'Autorizada' ? B('Atlas inicia Build', {type:'INICIAR_BUILD', task:t.id}) : ''}${t.estado === 'En Build' ? B('Lumen devuelve por diseño', {type:'REVISOR_DISENO', task:t.id}) : ''}</div></div>`).join('');
+  else if (s.spec.estado === 'borrador') o += e.tasks.map(t => `<div class="task"><div><b>${t.id}</b> ${h(t.titulo)} <span class="pill">propuesta</span></div><div class="small">usa ${t.decisiones.join(', ')}${t.deps.length ? ' · tras ' + t.deps.join(', ') : ''} · ${t.obligatoria ? 'obligatoria' : 'opcional'}</div></div>`).join('');
+  else o += `<div class="small">Las propone quien redacta la Spec.</div>`;
+  o += `<h3>Prototipos</h3>` + (s.prototipos.length ? s.prototipos.map(x => `<div class="lin">${x.preg} · ${h(x.texto)}</div>`).join('') : '<div class="small">Ninguno.</div>');
+  o += `<h3>Fuentes</h3>` + (s.fuentes.length ? s.fuentes.map(x => `<div class="lin">${x.preg} · ${h(x.texto)}</div>`).join('') : '<div class="small">Ninguna.</div>');
+  o += `<h3>GitHub</h3>` + s.github.map(g => `<div class="gh">${h(g)}</div>`).join('');
+  return o;
+}
+
+function renderFree() {
+  const s = S;
+  const btns = [
+    B('Abrir Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'@actor'}),
+    B('Confirmar mapa y técnicas', {type:'CONFIRMAR_PLAN', por:'@actor'}),
+    B('Aprobar Spec', {type:'APROBAR_SPEC', por:'@actor'}),
+    B('Autorizar obligatorias', {type:'AUTORIZAR', task:'obligatorias', por:'@actor'}),
+    s.app === 'abierta' ? B('Carlos cierra la app', {type:'CERRAR_APP'}) : B('Carlos abre la app', {type:'ABRIR_APP'}),
+    B('Recuperar en el mismo Run', {type:'RECUPERAR'}),
+    B('Dar el Run por perdido', {type:'PERDIDO', por:'@actor'}),
+    B('Reabrir Refinamiento (premisa)', {type:'REABRIR', por:'@actor'}),
+    B('Descartar la premisa', {type:'DESCARTAR_PREMISA', por:'@actor', motivo:'la decisión sigue siendo válida'}),
+  ];
+  document.getElementById('free').innerHTML = btns.join('');
+}
+
+function renderWalk() {
+  let o = `<div class="wtabs">${Object.entries(WALKS).map(([k, w]) => `<button class="${ui.walk === k ? 'on' : ''}" data-walk="${k}">${w.titulo}</button>`).join('')}</div>`;
+  if (!ui.walk) o += `<div class="small">Elige un recorrido. Empezar uno reinicia el estado.</div>`;
+  else {
+    const w = WALKS[ui.walk];
+    o += `<div class="wdesc">${h(w.desc)}<div class="watch"><b>Fíjate:</b> ${h(w.watch)}</div></div><div class="steps">`;
+    w.steps.forEach(([l], i) => {
+      o += `<button data-step="${i}" class="${i < ui.step ? 'done' : i === ui.step ? 'next' : ''}" ${i !== ui.step ? 'disabled' : ''}>${i + 1}. ${h(l)}</button>`;
+      const r = ui.results[i];
+      if (r) o += `<div class="res ${r.tipo === 'rechazo' ? 'rechazo' : 'ok'}">${r.tipo === 'rechazo' ? '✗ ' : '✓ '}${h(r.texto)}</div>`;
+    });
+    o += `</div>${ui.step >= w.steps.length ? '<p class="small">Recorrido terminado. Sigue con las acciones libres o elige otro.</p>' : ''}`;
+  }
+  document.getElementById('walk').innerHTML = o;
+}
+
+function renderState() {
+  const s = S;
+  const rows = [
+    ['Work Item', `${s.wi.id} · etapa ${s.wi.etapa}`],
+    ['Refinamiento', `${s.refin.estado}${s.refin.abiertoPor ? ' · abierto por ' + M.nombre(s.refin.abiertoPor) : ''}${s.refin.planConfirmado ? ' · plan confirmado' : ''}`],
+    ...s.preguntas.map(p => [p.id, `${M.TECNICAS[p.tecnica]} · ${p.estado}${p.resolucion ? ' · ' + p.resolucion.texto : ''}`]),
+    ['Spec', s.spec.version ? `v${s.spec.version} ${s.spec.estado} · vigente v${s.spec.vigente || '—'}` : '—'],
+    ['Runs', s.runs.map(r => `${r.id} ${M.nombre(r.agente)} ${r.nombre ? r.nombre + ' ' : ''}(${r.preg || r.task}) ${r.estado}${r.encargo ? ' · con Encargo' : ''}`).join(' · ') || '—'],
+    ...s.tasks.map(t => [t.id, t.estado]),
+    ['Asuntos', s.asuntos.map(a => `${a.id} ${a.texto} · ${a.estado}${a.resolucion ? ' (' + a.resolucion + ')' : ''}`).join(' · ') || '—'],
+    ['Fuera de alcance', s.fuera.map(f => f.texto + (f.solicitud ? ' → ' + f.solicitud : '')).join(' · ') || '—'],
+    ['Messages', String(s.msgs.length)],
+  ];
+  const enc = s.runs.filter(r => r.encargo).map(r => [`Encargo ${r.id}`, `Destino · Decisiones: ${r.encargo.decisiones.join(' | ')} · Pregunta: ${r.encargo.pregunta} · Respuestas: ${r.encargo.respuestas.join(' | ') || '—'} · Excluye ${r.encargo.excluye}`]);
+  const all = rows.concat(enc);
+  const prev = ui.prevRows; const next = {};
+  document.getElementById('state').innerHTML = `<table class="st">${all.map(([k, v]) => { next[k] = v; return `<tr class="${prev[k] !== undefined && prev[k] !== v || (Object.keys(prev).length && prev[k] === undefined) ? 'chg' : ''}"><td>${h(k)}</td><td>${h(v)}</td></tr>`; }).join('')}</table>`;
+  ui.prevRows = next;
+}
+
+function render() { renderToolbar(); renderApp(); renderFree(); renderWalk(); renderState(); }
+
+document.addEventListener('click', ev => {
+  const st = ev.target.closest('[data-step]'); if (st) { stepWalk(+st.dataset.step); return; }
+  const wk = ev.target.closest('[data-walk]'); if (wk) { startWalk(wk.dataset.walk); return; }
+  const sel = ev.target.closest('[data-sel]'); if (sel && !ev.target.closest('button[data-a]')) { ui.sel = sel.dataset.sel; render(); return; }
+  const b = ev.target.closest('[data-a]'); if (!b) return;
+  const a = JSON.parse(b.dataset.a);
+  if (a.ui === 'esc') { ui.esc = a.v; ui.walk = null; S = M.inicial(a.v); ui.sel = 'WI'; ui.prevRows = {}; render(); return; }
+  if (a.ui === 'actor') { ui.actor = a.v; render(); return; }
+  if (a.ui === 'reset') { if (ui.walk) startWalk(ui.walk); else { S = M.inicial(ui.esc); ui.sel = 'WI'; ui.prevRows = {}; render(); } return; }
+  if (a.por === '@actor') a.por = ui.actor;
+  dispatch(a);
+});
+document.addEventListener('change', ev => {
+  const t = ev.target.closest('[data-tec]'); if (!t) return;
+  dispatch({type:'CAMBIAR_TECNICA', preg:t.dataset.tec, tecnica:t.value, por:ui.actor});
+});
+render();
+</script>
+</body>
+</html>
