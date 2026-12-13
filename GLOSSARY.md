@@ -111,7 +111,40 @@ Camino que sigue un Work Item tras el triage: directa, definición de producto o
 
 **Refinamiento**
 
-Etapa de un Work Item, abierta por una persona, en la que la definición de producto o la exploración técnica producen su Spec y sus Tasks.
+Etapa de un Work Item, abierta por un Gestor, en la que una Mesa de expertos recorre las Preguntas de refinamiento de su mapa hasta que el Ponente redacta la Spec y propone sus Tasks. Sigue la Ruta de definición de producto o la de exploración técnica, y toda decisión la toma una persona.
+_Evitar_ «grilling», «wayfinder» o «brainstorming» como nombres de la etapa.
+
+**Pregunta de refinamiento**
+
+Decisión o hecho que el Refinamiento de un Work Item debe resolver, con su Modo de la Mesa, sus dependencias y su estado. Una pregunta de decisión la resuelve un Gestor; una de hecho queda resuelta con la investigación que la responde.
+_Evitar_ «ticket», que nombra el issue de una Task.
+
+**Mesa de expertos**
+
+Conjunto fijo de agentes, tres como máximo por defecto, que discuten las Preguntas de refinamiento de un Work Item en una misma conversación moderada por el Orchestrator. Cada miembro participa con un solo Run durante toda la sesión, y las personas con acceso intervienen cuando quieren.
+_Evitar_ «council», que se confunde con el Consejo de revisión, y «panel».
+
+**Ponente**
+
+Miembro de la Mesa de expertos que conduce el Refinamiento y redacta la Spec: el Product Owner en la Ruta de definición de producto y el Architect en la de exploración técnica.
+
+**Modo de la Mesa**
+
+Manera en que el Orchestrator modera una Pregunta de refinamiento: Entrevista, Lluvia de ideas, Debate, Arena (propuestas en paralelo y a ciegas, cuyos autores se revelan al decidir), Investigación o Prototipo. Puede cambiar durante la pregunta si una persona acepta la propuesta del Orchestrator.
+_Evitar_ «técnica», y llamar «Arena» o «Debate» a un grupo de agentes.
+
+**Petición de palabra**
+
+Solicitud de un miembro de la Mesa de expertos para intervenir, con un motivo breve, que el Orchestrator concede o deniega. Las personas no la necesitan.
+
+**Síntesis**
+
+Message con el que el Orchestrator cierra la discusión de una Pregunta de refinamiento: acuerdos, desacuerdos y recomendación. Aunque recoja un consenso de la Mesa, no decide nada.
+
+**Premisa invalidada**
+
+Señal de que una decisión en la que se basa una Spec aprobada ha dejado de ser válida. Pausa solo las Tasks que dependen de esa decisión hasta que un Gestor reabre el Refinamiento o la descarta con motivo.
+_Evitar_ «Devolución», que juzga un cambio frente a la Spec, no la Spec misma.
 
 **Planificación**
 
@@ -123,7 +156,7 @@ Condición comprobable que debe cumplir el resultado de una Task. Sin ellos no p
 
 **Spec**
 
-Documento que resulta del refinamiento de un Work Item y describe lo que debe construirse.
+Documento versionado que resulta del Refinamiento de un Work Item, describe lo que debe construirse y enumera las decisiones en que se basa. Aprobarla crea sus Tasks, pero no autoriza ninguna.
 
 **Task**
 
@@ -136,7 +169,7 @@ Reserva de una Task para una etapa, que crea los Runs de esa etapa con su Execut
 
 **Run**
 
-Intento concreto de ejecutar una etapa de una Task dentro de su Asignación. Un reintento o una corrección son otro Run, sin la transcripción del anterior. Registra quién lo ejecuta, con qué Especialidad, en qué Motor de ejecución y Harness, con qué modelo y con qué esfuerzo.
+Intento concreto de ejecutar una etapa de una Task dentro de su Asignación, o participación de un miembro de una Mesa de expertos en el Refinamiento de un Work Item. Un reintento o una corrección son otro Run, sin la transcripción del anterior. Registra quién lo ejecuta, con qué Especialidad, en qué Motor de ejecución y Harness, con qué modelo y con qué esfuerzo.
 
 **Execution Thread**
 
@@ -145,7 +178,7 @@ _Evitar_ «Thread de la Task» para referirse al hilo del motor.
 
 **Encargo**
 
-Contexto congelado con el que empieza el Execution Thread de un Run: la Task con sus Criterios de aceptación, la Spec, los resultados de etapas anteriores y lo que debe devolver. Coincide con lo que refleja el issue y con lo autorizado.
+Contexto congelado con el que empieza el Execution Thread de un Run: la Task con sus Criterios de aceptación, la Spec, los resultados de etapas anteriores y lo que debe devolver. Coincide con lo que refleja el issue y con lo autorizado. En el Refinamiento reúne el destino, las decisiones vigentes, la pregunta en curso y lo que la persona ya respondió.
 
 **Motor de ejecución**
 
@@ -334,11 +367,11 @@ _Evitar_ «confirmación» a secas cuando pueda confundirse con una decisión.
 
 **Turno**
 
-Intervención que el Orchestrator pide a uno o varios participantes de un Thread para responder a una pregunta o entregar un resultado. Las respuestas pueden darse en paralelo o en secuencia.
+Intervención que el Orchestrator pide a uno o varios participantes de un Thread para responder a una pregunta o entregar un resultado. Las respuestas pueden darse en paralelo o en secuencia. En una Mesa de expertos, conceder la palabra a un miembro es darle un Turno.
 
 **Ronda de debate**
 
-Conjunto de Turnos que el Orchestrator coordina para contrastar propuestas antes de sintetizar acuerdos y desacuerdos.
+Conjunto de Turnos que el Orchestrator coordina para contrastar propuestas antes de sintetizar acuerdos y desacuerdos. En una Mesa de expertos, cada réplica entre miembros cuenta para el límite de rondas de la pregunta.
 _Evitar_ confundirla con una ronda de corrección tras una Devolución.
 
 **Pregunta bloqueante**
