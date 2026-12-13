@@ -53,10 +53,6 @@ _Evitar_ «cliente» para referirse a la aplicación de escritorio, web o móvil
 
 Repositorio de código registrado una vez en la Organization y vinculado a uno o varios Projects.
 
-**Organization Resource**
-
-Recurso versionado y reutilizable que publica la Organization, como un Workflow o una skill. Cada Project adopta una versión concreta.
-
 **Solicitud**
 
 Necesidad o reporte recibido para su evaluación, con una conversación propia en la cola de triage si requiere aclaraciones. Termina descartada, agrupada en un Work Item existente o convertida en uno nuevo. Ninguno de estos desenlaces autoriza la ejecución.
@@ -155,6 +151,43 @@ _Evitar_ «máquina», «host», «equipo de ejecución».
 **Autorización**
 
 Decisión registrada que permite iniciar Runs de una Task tal como estaba al autorizarla. Recibir, clasificar, priorizar o asignar no la implican. Deja de valer si se revoca o si cambia lo autorizado.
+
+## Recursos
+
+**Organization Resource**
+
+Recurso versionado y reutilizable que publica la Organization, como un Workflow, una skill o una configuración MCP. Cada Project adopta una versión concreta.
+
+**Catálogo**
+
+Conjunto de versiones de los Organization Resources que publica el Superadmin. Cada versión es inmutable y conserva su procedencia.
+
+**Adopción**
+
+Decisión registrada de un Project de usar una versión concreta de un Organization Resource. No cambia ningún Repository hasta que se integra su Distribución.
+
+**Distribución**
+
+Operación que lleva la versión adoptada a la rama main de un Repository del Project mediante un PR. Hay una por Repository y no es un Work Item.
+_Evitar_ «instalación» y «sincronización» para referirse a ella.
+
+**Versión instalada**
+
+Versión de un Organization Resource que la fábrica observa en la rama main de un Repository, contrastada con su digest. Puede diferir de la adoptada.
+
+**Perfil**
+
+Organization Resource que agrupa versiones fijadas de otros recursos para adoptarlas de una vez.
+
+**Personalización**
+
+Diferencia entre un archivo distribuido en la rama main de un Repository y la versión instalada. La fábrica nunca la sobrescribe sin una decisión registrada.
+_Evitar_ «drift» en textos para personas.
+
+**Workflow de Actions**
+
+Archivo de GitHub Actions que se distribuye a los repositorios como Organization Resource. No es un Workflow de la fábrica.
+_Evitar_ «Workflow» a secas para referirse a él.
 
 ## Coordinación
 
