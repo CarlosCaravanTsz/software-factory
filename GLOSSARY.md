@@ -18,8 +18,18 @@ Grupo de Members de una Organization que puede recibir un Project Access que her
 
 **Project Access**
 
-Concesión explícita a un Member o a un Team para actuar en un Project con un rol determinado.
+Concesión explícita a un Member o a un Team para actuar en un Project con un Project Role.
 _Evitar_ «permiso de organización» para referirse al acceso a un proyecto.
+
+**Project Role**
+
+Conjunto de permisos que un Project Access concede en un Project: Gestor, que decide sobre el trabajo y el acceso; Colaborador, que propone y puede ser Executor; o Lector, que solo consulta.
+_Evitar_ «rol» para referirse a Orchestrator, Executor o una Especialidad.
+
+**Bot Persona**
+
+Identidad de un Member agente, con nombre, instrucciones, Especialidades que puede asumir y un modelo por defecto. Sus acciones se le atribuyen siempre a ella.
+_Evitar_ «bot» o «modelo» para referirse a la identidad de un agente.
 
 **Project**
 
@@ -76,7 +86,17 @@ _Evitar_ «ticket» (nombre de su issue en GitHub), «subtarea».
 
 **Run**
 
-Intento concreto de ejecutar una tarea. Un reintento es otro Run de la misma Task.
+Intento concreto de ejecutar una tarea. Un reintento es otro Run de la misma Task. Registra quién lo ejecuta, con qué Especialidad, qué modelo y en qué Motor de ejecución.
+
+**Motor de ejecución**
+
+Sistema externo donde transcurre la sesión de un Run, como T3 Code o Grokbot.
+_Evitar_ «harness».
+
+**Entorno de ejecución**
+
+Instalación concreta de un Motor de ejecución en un equipo, con sus copias de los repositorios, registrada en la Organization. Cada Run transcurre en un solo Entorno de ejecución.
+_Evitar_ «máquina», «host», «equipo de ejecución».
 
 **Autorización**
 
@@ -90,11 +110,27 @@ Proceso versionado que define las etapas de un trabajo, sus transiciones válida
 
 **Orchestrator**
 
-Rol responsable de coordinar el trabajo, elegir el procedimiento aplicable y delegar las intervenciones de cada etapa.
+Función que asume un Member agente en un Project para coordinar su trabajo, elegir el procedimiento aplicable y delegar las intervenciones de cada etapa. Hay uno por Project y solo usa el contexto de ese Project.
+_Evitar_ «rol de orquestador».
 
 **Executor**
 
-Rol que asume un agente para realizar una intervención delegada, como construir, revisar o verificar un cambio.
+Función de quien realiza una intervención delegada con una Especialidad. Puede ser una persona o un agente.
+_Evitar_ «subagente» como sinónimo.
+
+**Autoridad delegada**
+
+Facultad de decidir que una persona concede al Orchestrator, por instrucción expresa en un caso o mediante la Política de delegación del Project. Toda decisión registra de quién procede su autoridad.
+_Evitar_ «autonomía» para referirse a una decisión concreta.
+
+**Política de delegación**
+
+Reglas versionadas de un Project que indican qué decisiones puede tomar el Orchestrator sin instrucción expresa.
+
+**Especialidad**
+
+Tipo de intervención que se delega: Explorer, Architect, Product Owner, Builder, Reviewer o Verifier. Determina las capacidades mínimas de quien la realiza.
+_Evitar_ «rol» como sinónimo.
 
 **Vista global**
 
@@ -111,6 +147,11 @@ Conjunto de asuntos que esperan una decisión o intervención humana, incluso cu
 Resultado verificable, como una comprobación de CI o una revisión, vinculado a un commit concreto. Deja de valer cuando cambia el commit actual del PR, pero se conserva en el historial.
 _Evitar_ «prueba», que se confunde con *test*.
 
+**Revisión independiente**
+
+Revisión que hace un Run distinto del que produjo el cambio, en otra etapa, con contexto nuevo y otro modelo. Puede hacerla la misma Bot Persona, pero nunca la persona que implementó el cambio.
+_Evitar_ «auto-revisión» para referirse a otro Run de la misma Bot Persona.
+
 **Aceptación**
 
-Decisión humana de que el resultado de una Task es válido. No implica merge ni despliegue.
+Decisión de que el resultado de una Task es válido, tomada por una persona o por el Orchestrator con Autoridad delegada. No implica merge ni despliegue.
