@@ -4,11 +4,19 @@
   "assets": [
     {
       "type": "skill",
-      "id": "5e048503-8c28-406a-a298-613311ebc433",
-      "name": "software-factory",
-      "version": "1.0.0",
-      "path": "skills/engineering/carloscaravantsz/software-factory/1.0.0",
-      "digest": "sha256:d41268f7eb4d52ef349f87044f2c81c7c7a1d0fae2f432942a6b7ffa8d64af05"
+      "id": "fdff82eb-aa90-598d-af2c-c75c6d7af7a5",
+      "name": "reui-saas",
+      "version": "1.1.0",
+      "path": "skills/design/carloscaravantsz/reui-saas/1.1.0",
+      "digest": "sha256:3c108529046180b00d749df161ce0952d869b8c33816bbda1e2bc0dd90c69ea3"
+    },
+    {
+      "type": "skill",
+      "id": "2625d135-3aff-5ed3-8efe-c660cd503e12",
+      "name": "saas-ui-kickoff",
+      "version": "1.1.0",
+      "path": "skills/design/carloscaravantsz/saas-ui-kickoff/1.1.0",
+      "digest": "sha256:3d3d797aedb7df33a8baaca64f5b70d21e749349327dc0a6ffcfb59996394c39"
     },
     {
       "type": "skill",
