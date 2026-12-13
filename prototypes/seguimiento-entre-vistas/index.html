@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>PROTOTIPO · Seguir el mismo trabajo entre vistas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  PROTOTIPO DESECHABLE. No es código de producto.
+  Pregunta: ¿Cómo se sigue el mismo trabajo desde Kanban, el canal y la cola de atención? (issue #27 del mapa #20)
+  Forma: prototipo de lógica. Un módulo puro (Modelo) con estado + reductor, y una página fina que lo dibuja.
+  Datos ficticios en memoria; nada se guarda ni se envía. Abrir con doble clic.
+-->
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e5ea;--text:#1d2129;--mute:#6b7280;--dim:#9ca3af;--accent:#4f46e5;--accent-soft:#eef2ff;
+  --ok:#15803d;--ok-soft:#ecfdf3;--bad:#b42318;--bad-soft:#fef3f2;--warn:#b54708;--warn-soft:#fffaeb;--chg:#fff7c2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
+button:hover{border-color:#c7cad1}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.link{border:none;background:none;padding:0;color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:3px 6px;background:#fff}
+h1{font-size:19px;margin:0 0 4px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 8px}
+.page{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px;padding:16px;align-items:start}
+.left{min-width:0;display:flex;flex-direction:column;gap:14px}
+.right{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:flex;flex-direction:column;gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.intro p{margin:4px 0;color:#374151}
+.intro .q{background:var(--accent-soft);border-radius:8px;padding:8px 10px;margin-top:8px}
+.pill{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:11.5px;color:var(--mute);white-space:nowrap}
+.pill.me{border-color:#f59e0b;color:#b45309;background:#fffbeb}
+.pill.ok{border-color:#86efac;color:var(--ok);background:var(--ok-soft)}
+.pill.bad{border-color:#fda29b;color:var(--bad);background:var(--bad-soft)}
+.pill.warn{border-color:#fedf89;color:var(--warn);background:var(--warn-soft)}
+.pill.acc{border-color:#c7d2fe;color:var(--accent);background:var(--accent-soft)}
+.unread{background:var(--accent);color:#fff;border-radius:999px;font-size:11px;font-weight:700;padding:0 6px}
+.bang{color:#b45309;font-weight:800}
+/* app */
+.app{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:#fafbfc}
+.tabs{display:flex;gap:2px}
+.tabs button{border:none;background:none;padding:5px 10px;border-radius:6px;color:var(--mute)}
+.tabs button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.sp{flex:1}
+.aviso{padding:6px 12px;font-size:12.5px;border-bottom:1px solid var(--line)}
+.aviso.ok{background:var(--ok-soft);color:var(--ok)}
+.aviso.rechazo{background:var(--bad-soft);color:var(--bad)}
+.aviso.nav{background:var(--accent-soft);color:#3730a3}
+.aviso.externo{background:#f3f4f6;color:#374151}
+.confirm{padding:8px 12px;background:var(--warn-soft);border-bottom:1px solid #fedf89;display:flex;gap:8px;align-items:center}
+.view{height:470px;display:grid;min-height:0}
+.col{overflow:auto;min-height:0;border-right:1px solid var(--line)}
+.col:last-child{border-right:none}
+/* kanban */
+.kan{display:grid;grid-template-columns:minmax(0,1fr) 330px}
+.kan.sin{grid-template-columns:minmax(0,1fr)}
+.cols{display:grid;grid-template-columns:repeat(6,minmax(118px,1fr));gap:6px;padding:8px;overflow:auto}
+.kcol{background:#f3f4f6;border-radius:8px;padding:6px;min-height:420px}
+.kcol.over{outline:2px dashed var(--accent)}
+.kcol h4{margin:0 0 6px;font-size:11.5px;color:var(--mute);font-weight:600}
+.kcard{background:#fff;border:1px solid var(--line);border-radius:7px;padding:6px 7px;margin-bottom:6px;cursor:pointer;font-size:12.5px}
+.kcard.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.kcard .r{color:var(--mute);font-size:11px;display:flex;justify-content:space-between;gap:4px}
+.kcard .t{font-weight:600;margin:2px 0}
+.kcard .s{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+.panel{padding:10px 12px}
+.ptabs{display:flex;gap:4px;margin:6px 0 8px}
+.ptabs button.on{background:var(--accent-soft);border-color:#c7d2fe;color:var(--accent)}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:3px 8px;font-size:12.5px}
+.kv span:nth-child(odd){color:var(--mute)}
+.asunto{border:1px solid #f59e0b;background:#fffbeb;border-radius:8px;padding:8px 10px;margin:8px 0}
+.asunto.done{border-color:#86efac;background:var(--ok-soft)}
+.asunto.ext{border-color:#c4b5fd;background:#f5f3ff}
+.asunto .o{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.msgs{display:flex;flex-direction:column;gap:6px}
+.msg{border-radius:7px;padding:5px 8px;background:#f9fafb;font-size:12.5px}
+.msg.nuevo{background:#eef2ff}
+.msg.decision{background:#fff7ed;border:1px solid #fed7aa}
+.msg.resultado{border-left:3px solid var(--ok)}
+.msg.evento{background:none;color:var(--mute);padding:2px 8px}
+.msg .h{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:11.5px;color:var(--mute)}
+.msg .h b{color:var(--text)}
+.sync{font-size:11px}
+.sync.pendiente{color:var(--warn)}.sync.fallida{color:var(--bad)}.sync.ok{color:var(--ok)}
+.composer{display:flex;gap:6px;margin-top:8px}
+.composer input{flex:1}
+.att{border:1px solid var(--line);border-radius:7px;padding:6px 8px;margin:5px 0;cursor:pointer;font-size:12.5px}
+.att.cur{border-color:#86efac}
+.att.on{box-shadow:0 0 0 2px var(--accent-soft);border-color:var(--accent)}
+.idtag{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--dim)}
+/* board */
+.brd{grid-template-columns:160px 230px minmax(0,1fr)}
+.side{background:#fafbfc;padding:8px}
+.side .it,.tree .it{display:flex;gap:6px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer}
+.side .it:hover,.tree .it:hover{background:#f3f4f6}
+.side .it.on,.tree .it.on{background:var(--accent-soft);color:#3730a3}
+.side h5{margin:10px 6px 4px;font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.tree{padding:8px}
+.tree .it .g{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree .ind{padding-left:20px}
+.thr{padding:10px 12px}
+.thdr{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.chips button.on{background:var(--accent-soft);border-color:#c7d2fe;color:var(--accent)}
+.fold{border:1px dashed var(--line);border-radius:8px;padding:6px 8px;margin:6px 0}
+/* agentes y cola */
+.ag{display:grid;grid-template-columns:260px minmax(0,1fr)}
+.lst .row{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.lst .row:hover{background:#f9fafb}
+.lst .row.on{background:var(--accent-soft)}
+.lst .grp{padding:6px 10px;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;background:#fafbfc;border-bottom:1px solid var(--line)}
+.det{padding:12px 14px}
+.run{border:1px solid var(--line);border-radius:7px;padding:6px 8px;margin:6px 0}
+.cola{display:grid;grid-template-columns:300px minmax(0,1fr)}
+.fuera{opacity:.75}
+/* estado */
+table.st{width:100%;border-collapse:collapse;font-size:12.5px}
+table.st td{border-top:1px solid var(--line);padding:4px 6px;vertical-align:top}
+table.st td:first-child{color:var(--mute);width:170px}
+table.st tr.chg td{background:var(--chg)}
+.inv{display:flex;flex-direction:column;gap:2px;font-size:12.5px;margin-top:8px}
+.log{max-height:160px;overflow:auto;font-size:12px;margin-top:8px}
+.log div{padding:2px 0;border-top:1px dashed var(--line)}
+.log .rechazo{color:var(--bad)}.log .ok{color:var(--ok)}.log .externo{color:#374151}.log .nav{color:#3730a3}
+/* recorridos y reglas */
+.wtabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.wtabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.wdesc{color:#374151;margin:0 0 8px}
+.steps{display:flex;flex-direction:column;gap:4px}
+.step{display:flex;gap:6px;align-items:flex-start}
+.step button{text-align:left;flex:1}
+.step button.done{background:#f3f4f6;color:var(--mute)}
+.step button.next{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.step .n{width:18px;color:var(--dim);font-size:12px;padding-top:4px}
+.mira{font-size:12px;color:#92400e;background:#fffbeb;border-radius:6px;padding:4px 8px;margin:2px 0 4px 24px}
+.regla{border-top:1px solid var(--line);padding:8px 0}
+.regla:first-of-type{border-top:none}
+.regla .t{font-weight:600;margin-bottom:4px}
+.regla label{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;margin:3px 0;cursor:pointer}
+.regla label small{color:var(--mute);display:block}
+.ev{display:flex;flex-wrap:wrap;gap:5px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="left">
+    <div class="box intro">
+      <h1>Prototipo · Seguir el mismo trabajo desde Kanban, el canal y la Cola de atención</h1>
+      <p>Prototipo de lógica con datos ficticios. Nada se guarda. Carlos es Gestor de <b>Ventanilla</b> y de <b>Marea</b>. Inés es Gestora solo de Marea.</p>
+      <div class="q"><b>Pregunta.</b> Al cambiar entre Kanban, Agent Board, Agentes y la Cola de atención, ¿qué selección, filtros y estado de lectura se conservan? ¿Cómo se refleja una decisión en todas las vistas? Además, cambiar de vista nunca debe crear otra conversación ni ejecutar dos veces una acción.<br>
+      A la derecha eliges las <b>reglas</b> que quieres probar y haces los <b>recorridos guiados</b>. Bajo la aplicación ves el <b>estado</b>, con lo que cambió marcado en amarillo.</div>
+    </div>
+    <div id="app" class="app"></div>
+    <div class="box"><h2>Estado después de la última acción</h2><div id="estado"></div></div>
+  </div>
+  <div class="right">
+    <div class="box"><h2>Recorridos guiados</h2><div id="recorridos"></div></div>
+    <div class="box"><h2>Reglas a decidir</h2><div id="reglas"></div></div>
+    <div class="box"><h2>Eventos de fuera (juego libre)</h2><div id="eventos" class="ev"></div></div>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   MODELO · módulo puro: sin DOM. estadoInicial(reglas) y reducir(estado, accion).
+   ===================================================================== */
+const Modelo = (() => {
+  const PROYECTOS = {VE:{id:'VE',nombre:'Ventanilla',canal:'ventanilla'}, MA:{id:'MA',nombre:'Marea',canal:'marea'}};
+  const COLUMNAS = [
+    {id:'por_autorizar',nombre:'Por autorizar'},{id:'autorizada',nombre:'Autorizada'},{id:'en_curso',nombre:'En curso'},
+    {id:'calidad',nombre:'En calidad'},{id:'verificada',nombre:'Verificada'},{id:'integrada',nombre:'Integrada'}];
+  const ETAPAS = ['Arquitectura','Implementación','Calidad'];
+  const VISTAS = {kanban:'Kanban',board:'Agent Board',agentes:'Agentes',cola:'Cola de atención'};
+  const PERSONAS = {carlos:{nombre:'Carlos',acceso:{VE:'Gestor',MA:'Gestor'}}, ines:{nombre:'Inés',acceso:{MA:'Gestor'}}};
+  const AGENTES = {atlas:{nombre:'Atlas',esp:'Orchestrator'},clef:{nombre:'Clef',esp:'Builder'},pino:{nombre:'Pino',esp:'Builder'},
+                   lumen:{nombre:'Lumen',esp:'Reviewer'},vera:{nombre:'Vera',esp:'Verifier'}};
+  const REGLAS_INICIALES = {filtro:'global',cola:'ignora',volver:'historial',tarjeta:'panel',hiloAsunto:'en_cola',arrastre:'propone',leido:'visible'};
+  const nombre = id => (PERSONAS[id]||AGENTES[id]||{nombre:id}).nombre;
+  const nombreFiltro = f => f==='TODOS' ? 'Todos' : PROYECTOS[f].nombre;
+  const COL = id => COLUMNAS.find(c=>c.id===id).nombre;
+
+  function estadoInicial(reglas){
+    let n = 0;
+    const M = (autor,hora,texto,o={}) => ({id:'m'+(++n),autor,hora,texto,tipo:'msg',etapa:null,sync:'ok',...o});
+    const E = (hora,texto,o={}) => M('esf',hora,texto,{tipo:'evento',sync:null,...o});
+    const T = (ref,o) => ({ref,wi:ref.split('.')[0],hilo:'h-'+ref,deps:[],bloqueo:null,run:null,intentos:[],etiqueta:null,asunto:null,issue:'—',pr:'—',sha:'—',...o});
+    const tareas = {
+      'VE-021.1':T('VE-021.1',{p:'VE',titulo:'Generar el archivo',col:'calidad',issue:'#112',pr:'#118',sha:'9b04d17',
+        run:{agente:'lumen',nombre:'Revisión 1',etapa:'Calidad',estado:'Trabajando'},
+        intentos:[{nombre:'Build 1',agente:'clef',sha:'a1f3c2e',ci:'roja',resultado:'Devolución',vigente:false,detalle:'3 pruebas de fechas fallan por la zona horaria.'},
+                  {nombre:'Build 2',agente:'clef',sha:'9b04d17',ci:'verde',resultado:'Evidencia vigente',vigente:true,detalle:'CI verde en 9b04d17 · 42 pruebas · archivo de ejemplo.'},
+                  {nombre:'Revisión 1',agente:'lumen',sha:'9b04d17',ci:'—',resultado:'En curso',vigente:true,detalle:'Revisión independiente sobre 9b04d17.'}]}),
+      'VE-021.2':T('VE-021.2',{p:'VE',titulo:'Aplicar filtros',col:'en_curso',issue:'#113',pr:'#118',bloqueo:'Pregunta bloqueante de Clef sin responder',
+        run:{agente:'clef',nombre:'Build 1',etapa:'Implementación',estado:'Esperando respuesta'},
+        intentos:[{nombre:'Build 1',agente:'clef',sha:'—',ci:'—',resultado:'En curso · esperando respuesta',vigente:true,detalle:'Detenido solo el filtro «Hoy».'}]}),
+      'VE-024.1':T('VE-024.1',{p:'VE',titulo:'Plantilla del PDF',col:'por_autorizar',issue:'#130',asunto:'a3',agenteSugerido:'pino'}),
+      'VE-024.2':T('VE-024.2',{p:'VE',titulo:'Descarga desde la tabla',col:'por_autorizar',issue:'#131',deps:['VE-024.1'],asunto:'a4',agenteSugerido:'clef'}),
+      'MA-014.1':T('MA-014.1',{p:'MA',titulo:'Calcular zonas',col:'verificada',issue:'#51',pr:'#57',sha:'4c2e9aa',
+        intentos:[{nombre:'Build 1',agente:'clef',sha:'4c2e9aa',ci:'verde',resultado:'Revisión aprobada',vigente:true,detalle:'Sin hallazgos bloqueantes.'},
+                  {nombre:'Verificación 1',agente:'vera',sha:'4c2e9aa',ci:'verde',resultado:'Matriz 3/3',vigente:true,detalle:'3 de 3 criterios con Evidencia en 4c2e9aa.'}]}),
+      'MA-014.2':T('MA-014.2',{p:'MA',titulo:'Asignar repartidor',col:'verificada',issue:'#52',pr:'#57',sha:'4c2e9aa',
+        intentos:[{nombre:'Build 1',agente:'clef',sha:'4c2e9aa',ci:'verde',resultado:'Revisión aprobada',vigente:true,detalle:'Sin hallazgos bloqueantes.'},
+                  {nombre:'Verificación 1',agente:'vera',sha:'4c2e9aa',ci:'verde',resultado:'Matriz 3/3',vigente:true,detalle:'3 de 3 criterios con Evidencia en 4c2e9aa.'}]}),
+      'MA-015.1':T('MA-015.1',{p:'MA',titulo:'Importar pedidos desde CSV',col:'en_curso',issue:'#61',pr:'#63',sha:'77d0b1e',etiqueta:'Devolución automática 1 de 2',
+        run:{agente:'clef',nombre:'Build 2',etapa:'Implementación',estado:'Esperando en T3'},
+        intentos:[{nombre:'Build 1',agente:'clef',sha:'77d0b1e',ci:'roja',resultado:'Devolución',vigente:false,detalle:'Un CSV con separador «;» rompe el parser.'},
+                  {nombre:'Build 2',agente:'clef',sha:'—',ci:'—',resultado:'En curso',vigente:true,detalle:'Corrección con el hallazgo, en contexto nuevo.'}]}),
+    };
+    const wis = {
+      'VE-021':{ref:'VE-021',p:'VE',titulo:'Exportar a Excel con filtros',hilo:'h-VE-021'},
+      'VE-024':{ref:'VE-024',p:'VE',titulo:'Exportar en PDF',hilo:'h-VE-024'},
+      'MA-014':{ref:'MA-014',p:'MA',titulo:'Rutas de reparto por zona',hilo:'h-MA-014'},
+      'MA-015':{ref:'MA-015',p:'MA',titulo:'Importar pedidos',hilo:'h-MA-015'},
+    };
+    const hilos = {};
+    const H = (ref,nivel,mensajes) => { const o = nivel==='wi' ? wis[ref] : tareas[ref];
+      hilos['h-'+ref] = {id:'h-'+ref,ref,p:o.p,titulo:o.titulo,nivel,wi:ref.split('.')[0],mensajes}; };
+    H('VE-021','wi',[E('09:02','Work Item creado desde la Solicitud SOL-88 · 2 Tasks · un PR'),
+      M('carlos','09:21','Respetar los filtros activos al exportar. Aplica a VE-021.1 y VE-021.2.',{tipo:'decision',etapa:'Arquitectura'})]);
+    H('VE-021.1','task',[E('09:40','Atlas asignó la Task a Clef · Build 1',{etapa:'Implementación'}),
+      M('clef','10:12','Build 1 · CI roja en a1f3c2e: 3 pruebas de fechas. Devolución automática 1 de 2.',{tipo:'resultado',etapa:'Implementación'}),
+      M('clef','10:41','Build 2 · fechas corregidas · CI verde en 9b04d17. Evidencia vigente.',{tipo:'resultado',etapa:'Implementación'}),
+      M('lumen','11:02','Revisión independiente en curso sobre 9b04d17. Veredicto al terminar.',{etapa:'Calidad',nuevo:true})]);
+    H('VE-021.2','task',[E('10:50','Atlas asignó la Task a Clef · Build 1',{etapa:'Implementación'}),
+      M('clef','11:04','@Carlos El filtro «Hoy» ¿se calcula con la zona horaria de la sucursal o con UTC? Solo «Hoy» está detenido.',{etapa:'Implementación',nuevo:true}),
+      M('atlas','11:04','Ninguna decisión vigente lo cubre. Abro un Asunto de atención para los Gestores de Ventanilla.',{etapa:'Implementación',nuevo:true})]);
+    H('VE-024','wi',[E('11:15','Work Item planificado · 2 Tasks · VE-024.2 depende de VE-024.1')]);
+    H('VE-024.1','task',[E('11:15','Task lista para autorizar · issue #130 · Especialidad Builder')]);
+    H('VE-024.2','task',[E('11:15','Task lista para autorizar · issue #131 · depende de VE-024.1')]);
+    H('MA-014','wi',[M('vera','11:30','Matriz de verificación completa en 4c2e9aa para MA-014.1 y MA-014.2.',{tipo:'resultado',etapa:'Calidad'}),
+      M('atlas','11:31','@Carlos El PR #57 está verificado en 4c2e9aa. Falta la decisión humana: Aprobar PR.',{etapa:'Calidad',nuevo:true})]);
+    H('MA-014.1','task',[E('11:30','Task verificada en 4c2e9aa',{etapa:'Calidad'})]);
+    H('MA-014.2','task',[E('11:30','Task verificada en 4c2e9aa',{etapa:'Calidad'})]);
+    H('MA-015','wi',[E('10:00','Work Item creado desde la Spec #60')]);
+    H('MA-015.1','task',[M('clef','10:58','Build 1 · CI roja en 77d0b1e: separador «;».',{tipo:'resultado',etapa:'Implementación'}),
+      E('10:59','Devolución automática 1 de 2 · Atlas lanzó Build 2 con el hallazgo',{etapa:'Implementación'}),
+      M('clef','11:20','Necesito la clave del CSV de pruebas del cliente. Se introduce en T3.',{etapa:'Implementación',nuevo:true})]);
+    const asuntos = {
+      q1:{id:'q1',p:'VE',grupo:'decides',titulo:'Pregunta bloqueante de Clef',detalle:'El filtro «Hoy» ¿se calcula con la zona horaria de la sucursal o con UTC?',
+          hilo:'h-VE-021.2',tareas:['VE-021.2'],opciones:['Zona de la sucursal','UTC'],estado:'abierto'},
+      a2:{id:'a2',p:'MA',grupo:'decides',titulo:'Aprobar PR #57 en 4c2e9aa',detalle:'PR verificado. Aprobar registra la Aceptación de cada Task y la instrucción de merge.',
+          hilo:'h-MA-014',tareas:['MA-014.1','MA-014.2'],opciones:['Aprobar PR','Devolver'],estado:'abierto'},
+      a3:{id:'a3',p:'VE',grupo:'decides',titulo:'Autorizar VE-024.1 «Plantilla del PDF»',detalle:'Lista: issue #130, criterios y Especialidad Builder.',
+          hilo:'h-VE-024.1',tareas:['VE-024.1'],opciones:['Autorizar'],estado:'abierto'},
+      a4:{id:'a4',p:'VE',grupo:'decides',titulo:'Autorizar VE-024.2 «Descarga desde la tabla»',detalle:'Depende de VE-024.1: autorizarla no la lanza hasta que VE-024.1 termine.',
+          hilo:'h-VE-024.2',tareas:['VE-024.2'],opciones:['Autorizar'],estado:'abierto'},
+      x1:{id:'x1',p:'MA',grupo:'fuera',titulo:'Intervención externa: clave del CSV en T3',detalle:'Clef espera la clave del CSV de pruebas. Se introduce en T3; ESF retira el asunto al observar el resultado.',
+          hilo:'h-MA-015.1',tareas:['MA-015.1'],opciones:[],estado:'abierto'},
+    };
+    const leidos = [];
+    Object.values(hilos).forEach(h=>h.mensajes.forEach(m=>{ if(!m.nuevo) leidos.push(m.id); delete m.nuevo; }));
+    return {
+      reglas:{...REGLAS_INICIALES,...(reglas||{})}, reloj:0, sigMsg:n, tareas, wis, hilos, asuntos,
+      decisiones:[], leidos, github:{publicados:{},ecos:0}, mergePendiente:false,
+      hilosIniciales:Object.keys(hilos).length, registro:[], aviso:null,
+      ui:{
+        vista:'kanban', filtroGlobal:'TODOS', historial:[], confirmar:null,
+        kanban:{filtro:'TODOS',tarjeta:null,pestana:'resumen',intento:null},
+        board:{filtro:'TODOS',canal:null,hilo:null,etapa:null,evidencia:false,intento:null},
+        agentes:{filtro:'TODOS',agente:null},
+        cola:{filtro:'TODOS',asunto:null,hiloEnCola:false},
+      },
+    };
+  }
+
+  /* ---------- consultas ---------- */
+  const filtro = (s,v) => s.reglas.filtro==='global' ? s.ui.filtroGlobal : s.ui[v].filtro;
+  const pasa = (f,p) => f==='TODOS' || f===p;
+  const hora = s => { const t = 11*60+40+s.reloj; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); };
+  const tareaDeHilo = (s,h) => Object.values(s.tareas).find(t=>t.hilo===h);
+  const asuntoAbiertoDe = (s,ref) => Object.values(s.asuntos).find(a=>a.estado==='abierto' && a.tareas.includes(ref));
+  const decisionDe = (s,aid) => s.decisiones.find(d=>d.asunto===aid);
+  const sinLeer = (s,h) => s.hilos[h].mensajes.filter(m=>m.tipo!=='evento' && m.autor!=='carlos' && !s.leidos.includes(m.id)).length;
+  const puedeDecidir = (quien,p) => (PERSONAS[quien].acceso[p]==='Gestor');
+  function asuntosEnCola(s){
+    const f = filtro(s,'cola');
+    return Object.values(s.asuntos).filter(a=>a.estado==='abierto' && puedeDecidir('carlos',a.p))
+      .filter(a=> s.reglas.cola==='ignora' || pasa(f,a.p))
+      .map(a=>({...a, fueraDelFiltro: !pasa(f,a.p)}));
+  }
+  function runsDeAgente(s,ag){
+    return Object.values(s.tareas).filter(t=>t.run && t.run.agente===ag && t.col!=='integrada').map(t=>({...t.run, ref:t.ref, p:t.p, titulo:t.titulo}));
+  }
+  function presencia(s,ag){
+    if(ag==='atlas') return 'Disponible';
+    const r = runsDeAgente(s,ag);
+    if(r.some(x=>x.estado==='Trabajando')) return 'Trabajando';
+    if(r.length) return 'Esperando';
+    return 'Disponible';
+  }
+  function debeActuar(s,t){
+    const a = asuntoAbiertoDe(s,t.ref);
+    if(a) return a.grupo==='fuera' ? {cls:'warn',txt:'Tú, en T3'} : {cls:'me',txt:'Tú decides'};
+    if(t.col==='integrada') return {cls:'ok',txt:'Nadie: integrada'};
+    if(t.col==='autorizada') return {cls:'',txt:'Espera a '+t.deps.join(', ')};
+    if(t.run) return {cls:'acc',txt:nombre(t.run.agente)+' ('+t.run.estado.toLowerCase()+')'};
+    return {cls:'',txt:'Nadie por ahora'};
+  }
+  function etiquetaPunto(s,v,st,f){
+    st = st || s.ui[v]; f = f || (s.reglas.filtro==='global' ? s.ui.filtroGlobal : st.filtro);
+    const fl = ' ['+nombreFiltro(f)+']';
+    if(v==='kanban') return 'Kanban'+fl+(st.tarjeta ? ' · '+st.tarjeta+' · '+({resumen:'Resumen',hilo:'Hilo',evidencia:'Evidencia'})[st.pestana]+(st.pestana==='evidencia'&&st.intento?' · '+st.intento:'') : ' · sin tarjeta');
+    if(v==='board') return 'Agent Board'+fl+(st.canal?' · #'+PROYECTOS[st.canal].canal:'')+(st.hilo?' › '+s.hilos[st.hilo].ref:'')+(st.etapa?' · etapa '+st.etapa:'')+(st.evidencia?' · evidencia '+(st.intento||''):'');
+    if(v==='agentes') return 'Agentes'+fl+(st.agente?' · ficha de '+nombre(st.agente):' · todas las fichas');
+    if(v==='cola') return 'Cola'+fl+(st.asunto?' · '+s.asuntos[st.asunto].titulo:'')+(st.hiloEnCola?' · con su hilo':'');
+  }
+
+  /* ---------- ayudas de mutación (sobre el clon) ---------- */
+  function avisar(s,texto,tipo){ s.aviso={texto,tipo}; s.registro.unshift({hora:hora(s),texto,tipo}); if(s.registro.length>60) s.registro.pop(); }
+  function msg(s,h,autor,texto,o={}){ const m={id:'m'+(++s.sigMsg),autor,hora:hora(s),texto,tipo:'msg',etapa:null,sync:null,...o}; s.hilos[h].mensajes.push(m); if(autor==='carlos') s.leidos.push(m.id); return m; }
+  function evento(s,h,texto,o={}){ return msg(s,h,'esf',texto,{tipo:'evento',...o}); }
+  function ponerFiltro(s,v,valor){ if(s.reglas.filtro==='global') s.ui.filtroGlobal=valor; else s.ui[v].filtro=valor; }
+  function irA(s,v){
+    if(v===s.ui.vista) return;
+    if(s.reglas.volver==='historial'){
+      s.ui.historial.push({vista:s.ui.vista, estado:JSON.parse(JSON.stringify(s.ui[s.ui.vista])), filtroGlobal:s.ui.filtroGlobal,
+        etiqueta:etiquetaPunto(s,s.ui.vista)});
+    }
+    s.ui.vista = v;
+  }
+  function asegurarVisible(s,v,p){
+    const f = filtro(s,v);
+    if(!pasa(f,p)){ ponerFiltro(s,v,'TODOS'); return ' El filtro de '+VISTAS[v]+' pasó de «'+nombreFiltro(f)+'» a «Todos» para mostrar '+PROYECTOS[p].nombre+'.'; }
+    return '';
+  }
+  function abrirHiloEnBoard(s,h,extra){
+    irA(s,'board');
+    const nota = asegurarVisible(s,'board',s.hilos[h].p);
+    Object.assign(s.ui.board,{canal:s.hilos[h].p,hilo:h,etapa:null,evidencia:false,intento:null},extra||{});
+    return nota;
+  }
+  function intentoVigente(t){ const v = t.intentos.filter(i=>i.vigente && i.sha!=='—'); return (v[0]||t.intentos[t.intentos.length-1]||{}).nombre||null; }
+  function depsPendientes(s,t){ return t.deps.filter(d=>s.tareas[d].col!=='integrada'); }
+  function lanzarSiLista(s,t){
+    if(t.col!=='autorizada') return;
+    const pend = depsPendientes(s,t);
+    if(pend.length){ t.etiqueta='Espera a '+pend.join(', '); evento(s,t.hilo,'Autorizada. No se lanza: depende de '+pend.join(', ')+', sin terminar.'); return; }
+    t.col='en_curso'; t.etiqueta=null;
+    t.run={agente:t.agenteSugerido,nombre:'Build 1',etapa:'Implementación',estado:'Trabajando'};
+    t.intentos.push({nombre:'Build 1',agente:t.agenteSugerido,sha:'—',ci:'—',resultado:'En curso',vigente:true,detalle:'Recién lanzado.'});
+    evento(s,t.hilo,'Atlas asignó la Task a '+nombre(t.agenteSugerido)+' · Build 1 · se lanza de inmediato porque está lista',{etapa:'Implementación'});
+  }
+
+  function aplicarDecision(s,a){
+    const as = s.asuntos[a.asunto];
+    const quien = a.quien||'carlos';
+    const desde = a.desde==='auto' ? VISTAS[s.ui.vista] : a.desde;
+    if(!as){ avisar(s,'Asunto desconocido.','rechazo'); return; }
+    if(as.estado!=='abierto'){
+      const d = decisionDe(s,as.id);
+      avisar(s,'No se aplicó otra vez: «'+as.titulo+'» ya lo decidió '+(d.quien===quien?'esta misma persona ('+nombre(d.quien)+')':nombre(d.quien))+' desde '+d.desde+' a las '+d.hora+' («'+d.opcion+'»). No hay otro mensaje ni otra acción.','rechazo');
+      return;
+    }
+    if(!puedeDecidir(quien,as.p)){ avisar(s,nombre(quien)+' no es Gestor de '+PROYECTOS[as.p].nombre+'.','rechazo'); return; }
+    if(!as.opciones.includes(a.opcion)){ avisar(s,'Opción no válida.','rechazo'); return; }
+    s.reloj++;
+    const d = {id:'D'+(s.decisiones.length+1),asunto:as.id,opcion:a.opcion,quien,desde,hora:hora(s)};
+    s.decisiones.push(d);
+    as.estado='resuelto';
+    const m = msg(s,as.hilo,quien,'Decisión: '+a.opcion+' · '+as.titulo,{tipo:'decision',sync:'ok',desde});
+    if(quien!=='carlos'){ /* llega como nuevo para Carlos */ }
+    let efecto = '';
+    if(as.id==='q1'){
+      const t = s.tareas['VE-021.2']; t.bloqueo=null; t.run.estado='Trabajando';
+      t.intentos[0].resultado='En curso';
+      evento(s,t.hilo,'Clef recibe la respuesta y continúa el mismo Run (Build 1)',{etapa:'Implementación'});
+      efecto = ' VE-021.2 deja de estar bloqueada y Clef continúa el mismo Run.';
+    }
+    if(as.id==='a2'){
+      if(a.opcion==='Aprobar PR'){
+        ['MA-014.1','MA-014.2'].forEach(r=>{ s.tareas[r].etiqueta='Aceptada · merge en curso'; evento(s,'h-'+r,'Aceptada en 4c2e9aa por la decisión '+d.id+' del Work Item'); });
+        evento(s,'h-MA-014','ESF hace el merge de #57 sobre 4c2e9aa');
+        s.mergePendiente = true; efecto = ' Las dos Tasks quedan aceptadas y ESF hace el merge de #57.';
+      } else {
+        ['MA-014.1','MA-014.2'].forEach(r=>{ s.tareas[r].col='en_curso'; s.tareas[r].etiqueta='Devolución humana'; });
+        efecto = ' Las dos Tasks vuelven a En curso.';
+      }
+    }
+    if(as.id==='a3' || as.id==='a4'){
+      const t = s.tareas[as.tareas[0]]; t.col='autorizada'; lanzarSiLista(s,t);
+      efecto = ' '+t.ref+' pasa a '+COL(t.col)+(t.etiqueta?' ('+t.etiqueta+')':'')+'.';
+    }
+    avisar(s,(quien==='carlos'?'Decidiste':nombre(quien)+' decidió')+' «'+a.opcion+'» en «'+as.titulo+'» desde '+desde+'. Un solo Message de decisión ('+m.id+') en su hilo.'+efecto,'ok');
+  }
+
+  function arrastrar(s,a){
+    const t = s.tareas[a.ref];
+    if(!t || t.col===a.col) return;
+    const destino = COL(a.col);
+    const no = txt => avisar(s,'Arrastrar '+t.ref+' a «'+destino+'» no se aplicó. '+txt+' No se creó ningún mensaje ni Asunto.','rechazo');
+    if(s.reglas.arrastre==='no') return no('Con esta regla las tarjetas no se arrastran: la columna refleja el estado y se cambia con las acciones de la tarjeta.');
+    if(t.bloqueo) return no('Está detenida: '+t.bloqueo+'. Arrastrar no la desbloquea; se responde su Asunto.');
+    if(t.col==='por_autorizar' && a.col==='autorizada'){
+      const as = s.asuntos[t.asunto];
+      if(as.estado!=='abierto') return no('Ya está decidido.');
+      s.ui.confirmar = {asunto:as.id, opcion:'Autorizar', desde:'Kanban (arrastre)', texto:'¿Autorizar '+t.ref+' «'+t.titulo+'»? Arrastrar propone la acción; la registra tu confirmación.'+(t.deps.length?' Depende de '+t.deps.join(', ')+': no se lanzará hasta que termine.':' Está lista: se lanzará de inmediato.')};
+      avisar(s,'Arrastre de '+t.ref+' a «Autorizada»: pide confirmación.','nav');
+      return;
+    }
+    if(a.col==='en_curso'){
+      const pend = depsPendientes(s,t);
+      if(pend.length) return no('Depende de '+pend.join(', ')+', que no ha terminado. Una dependencia pendiente impide empezar.');
+      if(t.col==='por_autorizar') return no('Primero hay que autorizarla: arrástrala a «Autorizada».');
+      return no('La ejecución no empieza arrastrando: una Task autorizada y lista se lanza sola.');
+    }
+    if(a.col==='calidad' || a.col==='verificada') return no('Las etapas avanzan con el Resultado de etapa del Run, no a mano.');
+    if(a.col==='integrada'){ const as = asuntoAbiertoDe(s,t.ref);
+      return no('Integrar es aprobar el PR de todo el Work Item'+(as?' desde su Asunto «'+as.titulo+'»':'')+'.'); }
+    if(a.col==='por_autorizar') return no('Para retirar una Task autorizada hay que Detenerla desde su hilo (la cancela).');
+    if(a.col==='autorizada') return no('Solo una Task por autorizar puede pasar a «Autorizada».');
+    return no('Movimiento sin acción equivalente.');
+  }
+
+  function marcarLeidos(s){
+    const v = s.ui.vista, r = s.reglas, vis = [];
+    if(v==='kanban' && s.ui.kanban.tarjeta && s.ui.kanban.pestana==='hilo' && r.tarjeta==='panel' && r.leido==='visible') vis.push(s.tareas[s.ui.kanban.tarjeta].hilo);
+    if(v==='board' && s.ui.board.hilo) vis.push(s.ui.board.hilo);
+    if(v==='cola' && s.ui.cola.asunto && s.ui.cola.hiloEnCola && r.leido==='visible') vis.push(s.asuntos[s.ui.cola.asunto].hilo);
+    vis.forEach(h=>s.hilos[h].mensajes.forEach(m=>{ if(!s.leidos.includes(m.id)) s.leidos.push(m.id); }));
+  }
+
+  function reducir(s0,a){
+    const s = JSON.parse(JSON.stringify(s0));
+    s.aviso = null;
+    const u = s.ui;
+    switch(a.type){
+      case 'REGLA': s.reglas[a.clave]=a.valor; if(a.clave==='volver' && a.valor==='memoria') u.historial=[]; break;
+      case 'IR_A_VISTA':
+        if(u.vista===a.vista){ break; }
+        irA(s,a.vista); avisar(s,'Pestaña '+VISTAS[a.vista]+': se muestra lo que esta vista recordaba.','nav'); break;
+      case 'FILTRAR': ponerFiltro(s,u.vista,a.p); avisar(s,'Filtro de Project: '+nombreFiltro(a.p)+(s.reglas.filtro==='global'?' en todas las vistas.':' solo en '+VISTAS[u.vista]+'.'),'nav'); break;
+      case 'VOLVER': {
+        if(s.reglas.volver!=='historial'){ avisar(s,'Con la regla «Solo memoria por vista» no hay Volver entre vistas: usa las pestañas.','rechazo'); break; }
+        const sn = u.historial.pop();
+        if(!sn){ avisar(s,'No hay nada a donde volver.','rechazo'); break; }
+        u.vista = sn.vista; u[sn.vista] = sn.estado; if(s.reglas.filtro==='global') u.filtroGlobal = sn.filtroGlobal;
+        avisar(s,'← Volver: '+sn.etiqueta,'nav'); break; }
+      case 'ABRIR_TARJETA': {
+        const t = s.tareas[a.ref];
+        if(u.vista!=='kanban'){ irA(s,'kanban'); }
+        const nota = asegurarVisible(s,'kanban',t.p);
+        Object.assign(u.kanban,{tarjeta:a.ref,pestana:'resumen',intento:null});
+        avisar(s,'Tarjeta '+a.ref+' abierta en el Kanban.'+nota,'nav'); break; }
+      case 'CERRAR_TARJETA': u.kanban.tarjeta=null; break;
+      case 'PESTANA_TARJETA': {
+        const t = s.tareas[u.kanban.tarjeta]; if(!t) break;
+        if(a.pestana==='hilo' && s.reglas.tarjeta==='salta'){
+          const nota = abrirHiloEnBoard(s,t.hilo);
+          avisar(s,'La tarjeta abre su Thread en el Agent Board ('+t.hilo+').'+nota,'nav'); break; }
+        u.kanban.pestana=a.pestana;
+        if(a.pestana==='evidencia' && !u.kanban.intento) u.kanban.intento=intentoVigente(t);
+        avisar(s,'Tarjeta '+t.ref+': pestaña '+a.pestana+(a.pestana==='hilo'?' · es el Thread '+t.hilo+', el mismo del canal.':'.'),'nav'); break; }
+      case 'ABRIR_EVIDENCIA': {
+        if(u.vista==='kanban' && u.kanban.tarjeta){ const t=s.tareas[u.kanban.tarjeta]; u.kanban.pestana='evidencia'; u.kanban.intento=a.intento||intentoVigente(t); avisar(s,'Evidencia de '+t.ref+' · '+u.kanban.intento+'.','nav'); }
+        else if(u.vista==='board' && u.board.hilo){ const t=tareaDeHilo(s,u.board.hilo); if(!t){avisar(s,'Este hilo no tiene intentos.','rechazo');break;}
+          u.board.evidencia=true; u.board.intento=a.intento||intentoVigente(t); avisar(s,'Evidencia de '+t.ref+' · '+u.board.intento+' (panel plegable del hilo).','nav'); }
+        else avisar(s,'Aquí no hay evidencia que abrir.','rechazo');
+        break; }
+      case 'CERRAR_EVIDENCIA': u.board.evidencia=false; break;
+      case 'ABRIR_EN_CANAL': { const t = s.tareas[u.kanban.tarjeta]; if(!t) break; const nota = abrirHiloEnBoard(s,t.hilo); avisar(s,'Abierto en el canal: '+t.hilo+'.'+nota,'nav'); break; }
+      case 'VER_EN_KANBAN': {
+        const h = s.hilos[u.board.hilo]; if(!h) break;
+        const ref = h.nivel==='task' ? h.ref : Object.values(s.tareas).find(t=>t.wi===h.ref).ref;
+        irA(s,'kanban'); const nota = asegurarVisible(s,'kanban',h.p);
+        Object.assign(u.kanban,{tarjeta:ref,pestana:'resumen',intento:null});
+        avisar(s,'Visto en el Kanban: tarjeta '+ref+'.'+nota,'nav'); break; }
+      case 'ABRIR_CANAL': if(u.vista!=='board') irA(s,'board'); Object.assign(u.board,{canal:a.p,hilo:null,etapa:null,evidencia:false,intento:null}); avisar(s,'Canal #'+PROYECTOS[a.p].canal+'.','nav'); break;
+      case 'ABRIR_HILO': { const h = s.hilos[a.hilo]; if(u.vista!=='board') irA(s,'board'); const nota = asegurarVisible(s,'board',h.p);
+        Object.assign(u.board,{canal:h.p,hilo:a.hilo,etapa:null,evidencia:false,intento:null}); avisar(s,'Hilo '+h.ref+' abierto ('+a.hilo+').'+nota,'nav'); break; }
+      case 'FILTRAR_ETAPA': u.board.etapa=a.etapa; avisar(s,a.etapa?'Hilo filtrado por la etapa '+a.etapa+'.':'Hilo sin filtro de etapa.','nav'); break;
+      case 'ABRIR_ASUNTO': { const as = s.asuntos[a.id];
+        if(u.vista!=='cola') irA(s,'cola');
+        const visibles = asuntosEnCola(s).map(x=>x.id);
+        if(as.estado==='abierto' && !visibles.includes(a.id)){ avisar(s,'«'+as.titulo+'» no aparece en la Cola: el filtro está en «'+nombreFiltro(filtro(s,'cola'))+'» y la Cola lo respeta.','rechazo'); break; }
+        u.cola.asunto=a.id; u.cola.hiloEnCola=false;
+        avisar(s,as.estado==='abierto'?'Asunto «'+as.titulo+'» abierto.':'«'+as.titulo+'» ya está resuelto; se muestra la decisión.','nav'); break; }
+      case 'IR_AL_HILO_ASUNTO': { const as = s.asuntos[u.cola.asunto]; if(!as) break;
+        if(s.reglas.hiloAsunto==='en_cola'){ u.cola.hiloEnCola=true; avisar(s,'El hilo '+as.hilo+' se muestra dentro de la Cola; el Agent Board no cambia.','nav'); }
+        else { const nota = abrirHiloEnBoard(s,as.hilo); avisar(s,'Saltaste al hilo '+as.hilo+' en el Agent Board. Su memoria ahora apunta aquí.'+nota,'nav'); }
+        break; }
+      case 'ABRIR_AGENTE': if(u.vista!=='agentes') irA(s,'agentes'); u.agentes.agente=a.id; avisar(s,'Ficha de '+nombre(a.id)+'.','nav'); break;
+      case 'ABRIR_HILO_RUN': { const t = s.tareas[a.ref]; const nota = abrirHiloEnBoard(s,t.hilo); avisar(s,'Hilo del Run de '+t.ref+'.'+nota,'nav'); break; }
+      case 'DECIDIR': aplicarDecision(s,a); break;
+      case 'ARRASTRAR': arrastrar(s,a); break;
+      case 'CONFIRMAR': { const c = u.confirmar; if(!c) break; u.confirmar=null; aplicarDecision(s,{asunto:c.asunto,opcion:c.opcion,desde:c.desde}); break; }
+      case 'CANCELAR': u.confirmar=null; avisar(s,'Arrastre cancelado: la tarjeta vuelve a su columna.','nav'); break;
+      case 'COMENTAR': {
+        const h = s.hilos[a.hilo];
+        if(!a.texto || !a.texto.trim()) break;
+        const rep = Object.values(s.hilos).flatMap(x=>x.mensajes).find(m=>m.clave===a.clave);
+        if(rep){ avisar(s,'Envío repetido ignorado: el comentario '+rep.id+' ya existe (misma clave de envío). No hay copia.','rechazo'); break; }
+        s.reloj++;
+        const desde = a.desde==='auto' ? VISTAS[u.vista] : a.desde;
+        const etapa = (u.vista==='board' && u.board.etapa) || null;
+        const m = msg(s,a.hilo,'carlos',a.texto.trim(),{sync:'pendiente',clave:a.clave,desde,etapa});
+        avisar(s,'Comentario '+m.id+' en '+h.ref+' desde '+desde+'. Pendiente de publicar en '+(tareaDeHilo(s,a.hilo)||{issue:'GitHub'}).issue+'.','ok'); break; }
+      case 'GH_CONFIRMA': {
+        const pend = Object.values(s.hilos).flatMap(h=>h.mensajes).filter(m=>m.sync==='pendiente');
+        if(!pend.length){ avisar(s,'GitHub: nada pendiente.','externo'); break; }
+        pend.forEach(m=>{ m.sync='ok'; s.github.publicados[m.id]=(s.github.publicados[m.id]||0)+1; });
+        avisar(s,'GitHub confirmó '+pend.map(m=>m.id).join(', ')+': publicado una vez en su issue.','externo'); break; }
+      case 'GH_FALLA': {
+        const pend = Object.values(s.hilos).flatMap(h=>h.mensajes).filter(m=>m.sync==='pendiente');
+        if(!pend.length){ avisar(s,'GitHub: nada pendiente que pueda fallar.','externo'); break; }
+        pend.forEach(m=>m.sync='fallida'); avisar(s,'GitHub rechazó la publicación de '+pend.map(m=>m.id).join(', ')+'. El mensaje sigue en ESF con «Reintentar».','externo'); break; }
+      case 'REINTENTAR': {
+        const m = Object.values(s.hilos).flatMap(h=>h.mensajes).find(x=>x.id===a.msg || (a.msg==='ultimo' && x.clave));
+        const mm = a.msg==='ultimo' ? Object.values(s.hilos).flatMap(h=>h.mensajes).filter(x=>x.clave).pop() : m;
+        if(!mm){ break; }
+        if(mm.sync!=='fallida'){ avisar(s,'Reintentar '+mm.id+' no hace nada: '+(mm.sync==='pendiente'?'ya se está enviando.':'ya está publicado.'),'rechazo'); break; }
+        mm.sync='pendiente'; avisar(s,'Reintento de '+mm.id+': mismo Message, misma clave; vuelve a «pendiente».','ok'); break; }
+      case 'GH_ECO': {
+        const m = Object.values(s.hilos).flatMap(h=>h.mensajes).filter(x=>x.clave && x.sync==='ok').pop();
+        if(!m){ avisar(s,'Webhook de GitHub: no hay comentario propio publicado todavía.','externo'); break; }
+        s.github.ecos++; avisar(s,'Webhook de GitHub: llega el comentario de la App de ESF con la marca anti-eco. Se reconoce como '+m.id+'; no se crea otro Message.','externo'); break; }
+      case 'GH_MERGE':
+        if(!s.mergePendiente){ avisar(s,'GitHub: no hay merge en curso.','externo'); break; }
+        s.reloj++; s.mergePendiente=false;
+        ['MA-014.1','MA-014.2'].forEach(r=>{ s.tareas[r].col='integrada'; s.tareas[r].etiqueta=null; });
+        evento(s,'h-MA-014','GitHub confirmó el merge de #57 · Work Item integrado');
+        avisar(s,'GitHub confirmó el merge de #57: MA-014.1 y MA-014.2 pasan a Integrada.','externo'); break;
+      case 'T3_RESUELTO': { const x = s.asuntos.x1; if(x.estado!=='abierto'){ avisar(s,'T3: nada que observar.','externo'); break; }
+        s.reloj++; x.estado='resuelto'; s.decisiones.push({id:'O1',asunto:'x1',opcion:'resultado observado en T3',quien:'carlos',desde:'T3',hora:hora(s)});
+        s.tareas['MA-015.1'].run.estado='Trabajando'; evento(s,'h-MA-015.1','ESF observó en T3 la clave introducida · Clef continúa',{etapa:'Implementación'});
+        avisar(s,'ESF observó el resultado en T3: la Intervención externa se retira sola.','externo'); break; }
+      case 'LLEGA_MENSAJE': s.reloj++; msg(s,a.hilo,a.autor,a.texto,{etapa:a.etapa||null}); avisar(s,nombre(a.autor)+' escribió en '+s.hilos[a.hilo].ref+'.','externo'); break;
+      default: break;
+    }
+    marcarLeidos(s);
+    return s;
+  }
+
+  function resumen(s){
+    const r = s.reglas, u = s.ui;
+    const out = {};
+    out['Vista actual'] = VISTAS[u.vista];
+    out['Filtro de Project'] = r.filtro==='global' ? nombreFiltro(u.filtroGlobal)+' (todas las vistas)' :
+      Object.keys(VISTAS).map(v=>VISTAS[v]+': '+nombreFiltro(u[v].filtro)).join(' · ');
+    Object.keys(VISTAS).forEach(v=>{ out[VISTAS[v]+' recuerda'] = etiquetaPunto(s,v); });
+    out['← Volver lleva a'] = r.volver==='historial' ? (u.historial.length ? u.historial.slice().reverse().map(x=>x.etiqueta).join('  ⟵  ') : '—') : 'Sin Volver entre vistas';
+    const sl = Object.values(s.hilos).map(h=>[h.ref,sinLeer(s,h.id)]).filter(x=>x[1]);
+    out['Sin leer (Carlos)'] = sl.length ? sl.map(x=>x[0]+': '+x[1]).join(' · ') : 'nada';
+    out['Tú decides'] = Object.values(s.asuntos).filter(a=>a.estado==='abierto'&&a.grupo==='decides').map(a=>a.titulo+' ('+PROYECTOS[a.p].nombre+')').join(' · ') || 'nada';
+    out['Esperando fuera de ESF'] = Object.values(s.asuntos).filter(a=>a.estado==='abierto'&&a.grupo==='fuera').map(a=>a.titulo).join(' · ') || 'nada';
+    out['Columnas del Kanban'] = Object.values(s.tareas).map(t=>t.ref+': '+COL(t.col)+(t.etiqueta?' ('+t.etiqueta+')':'')).join(' · ');
+    out['Agentes'] = Object.keys(AGENTES).map(a=>nombre(a)+': '+presencia(s,a)+' ('+runsDeAgente(s,a).length+' Runs)').join(' · ');
+    out['Decisiones registradas'] = s.decisiones.length ? s.decisiones.map(d=>d.id+' '+d.opcion+' · '+nombre(d.quien)+' desde '+d.desde+' '+d.hora).join(' · ') : 'ninguna';
+    const propios = Object.values(s.hilos).flatMap(h=>h.mensajes.filter(m=>m.clave).map(m=>m.id+' en '+h.ref+': '+({pendiente:'pendiente con GitHub',fallida:'no publicado',ok:'publicado'})[m.sync]+' · '+(s.github.publicados[m.id]||0)+' vez en GitHub'));
+    out['Comentarios y GitHub'] = propios.length ? propios.join(' · ')+(s.github.ecos?' · ecos reconocidos: '+s.github.ecos:'') : 'ninguno';
+    return out;
+  }
+  function invariantes(s){
+    const hilosPorRef = {}; Object.values(s.hilos).forEach(h=>hilosPorRef[h.ref]=(hilosPorRef[h.ref]||0)+1);
+    const porAsunto = {}; s.decisiones.forEach(d=>porAsunto[d.asunto]=(porAsunto[d.asunto]||0)+1);
+    return [
+      ['Un solo Thread por Work Item y por Task; cambiar de vista no creó conversaciones ('+Object.keys(s.hilos).length+' de '+s.hilosIniciales+')',
+        Object.values(hilosPorRef).every(x=>x===1) && Object.keys(s.hilos).length===s.hilosIniciales],
+      ['Cada Asunto tiene como máximo una decisión aplicada', Object.values(porAsunto).every(x=>x<=1)],
+      ['Cada comentario se publica como máximo una vez en GitHub', Object.values(s.github.publicados).every(x=>x<=1)],
+      ['Ninguna Task en curso tiene dependencias pendientes', Object.values(s.tareas).filter(t=>t.col==='en_curso').every(t=>depsPendientes(s,t).length===0)],
+    ];
+  }
+  return {PROYECTOS,COLUMNAS,ETAPAS,VISTAS,AGENTES,REGLAS_INICIALES,nombre,nombreFiltro,COL,estadoInicial,reducir,resumen,invariantes,
+          filtro,pasa,sinLeer,asuntoAbiertoDe,asuntosEnCola,decisionDe,runsDeAgente,presencia,debeActuar,tareaDeHilo,etiquetaPunto,intentoVigente};
+})();
+
+/* =====================================================================
+   PÁGINA · capa fina que dibuja el estado y despacha acciones al Modelo.
+   ===================================================================== */
+const Mo = Modelo;
+let S = Mo.estadoInicial();
+let previo = Mo.resumen(S);
+let cambiados = new Set();
+let claveLibre = 1;
+const esc = t => String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const act = a => `data-a='${JSON.stringify(a).replace(/'/g,'&#39;')}'`;
+
+function despachar(a){
+  const antes = Mo.resumen(S);
+  S = Mo.reducir(S,a);
+  const despues = Mo.resumen(S);
+  cambiados = new Set(Object.keys(despues).filter(k=>despues[k]!==antes[k]));
+  dibujar();
+}
+
+/* ---------- dibujo de la aplicación ---------- */
+function dibujarApp(){
+  const u = S.ui, v = u.vista, f = Mo.filtro(S,v);
+  const cola = Mo.asuntosEnCola(S);
+  const tabs = Object.entries(Mo.VISTAS).map(([k,n])=>`<button class="${k===v?'on':''}" ${act({type:'IR_A_VISTA',vista:k})}>${n}${k==='cola'&&cola.length?` <span class="unread">${cola.length}</span>`:''}</button>`).join('');
+  const sel = `<select id="selFiltro">${['TODOS','VE','MA'].map(p=>`<option value="${p}" ${p===f?'selected':''}>${Mo.nombreFiltro(p)}</option>`).join('')}</select>`;
+  const volver = `<button ${act({type:'VOLVER'})} ${S.reglas.volver!=='historial'||!u.historial.length?'disabled':''} title="${esc(u.historial.length?u.historial[u.historial.length-1].etiqueta:'')}">← Volver${u.historial.length?' ('+u.historial.length+')':''}</button>`;
+  let h = `<div class="bar">${volver}<div class="tabs">${tabs}</div><div class="sp"></div><span style="color:var(--mute);font-size:12px">Project${S.reglas.filtro==='global'?'':' (esta vista)'}</span> ${sel}<span class="pill">Carlos · Gestor</span></div>`;
+  if(S.aviso) h += `<div class="aviso ${S.aviso.tipo}">${esc(S.aviso.texto)}</div>`;
+  if(u.confirmar) h += `<div class="confirm"><span style="flex:1">${esc(u.confirmar.texto)}</span><button class="primary" ${act({type:'CONFIRMAR'})}>Confirmar</button><button ${act({type:'CANCELAR'})}>Cancelar</button></div>`;
+  if(v==='kanban') h += vistaKanban(f);
+  if(v==='board') h += vistaBoard(f);
+  if(v==='agentes') h += vistaAgentes(f);
+  if(v==='cola') h += vistaCola(f,cola);
+  document.getElementById('app').innerHTML = h;
+  document.getElementById('selFiltro').onchange = e => despachar({type:'FILTRAR',p:e.target.value});
+}
+
+function chipsTarjeta(t){
+  const da = Mo.debeActuar(S,t), n = Mo.sinLeer(S,t.hilo);
+  return `<span class="pill ${da.cls}">${da.cls==='me'?'<span class="bang">!</span> ':''}${esc(da.txt)}</span>`+
+    (t.bloqueo?`<span class="pill bad">bloqueada</span>`:'')+(t.etiqueta?`<span class="pill">${esc(t.etiqueta)}</span>`:'')+
+    (n?`<span class="unread">${n}</span>`:'');
+}
+function vistaKanban(f){
+  const k = S.ui.kanban;
+  const cols = Mo.COLUMNAS.map(c=>{
+    const cards = Object.values(S.tareas).filter(t=>t.col===c.id && Mo.pasa(f,t.p)).map(t=>
+      `<div class="kcard ${k.tarjeta===t.ref?'on':''}" draggable="true" data-ref="${t.ref}" ${act({type:'ABRIR_TARJETA',ref:t.ref})}>
+        <div class="r"><span>${t.ref}</span><span>${Mo.PROYECTOS[t.p].nombre}</span></div>
+        <div class="t">${esc(t.titulo)}</div><div class="r"><span>${esc(S.wis[t.wi].titulo)}</span></div>
+        <div class="s">${chipsTarjeta(t)}</div></div>`).join('');
+    return `<div class="kcol" data-col="${c.id}"><h4>${c.nombre}</h4>${cards}</div>`;
+  }).join('');
+  let panel = '';
+  if(k.tarjeta){
+    const t = S.tareas[k.tarjeta];
+    const fuera = !Mo.pasa(f,t.p) ? `<div class="pill warn">Fuera del filtro actual</div>` : '';
+    const ptabs = ['resumen','hilo','evidencia'].map(p=>`<button class="${k.pestana===p?'on':''}" ${act({type:'PESTANA_TARJETA',pestana:p})}>${({resumen:'Resumen',hilo:'Hilo',evidencia:'Evidencia'})[p]}${p==='hilo'&&Mo.sinLeer(S,t.hilo)?` <span class="unread">${Mo.sinLeer(S,t.hilo)}</span>`:''}${p==='hilo'&&S.reglas.tarjeta==='salta'?' ↗':''}</button>`).join('');
+    let cuerpo = '';
+    if(k.pestana==='resumen'){
+      const da = Mo.debeActuar(S,t);
+      cuerpo = `<div class="kv"><span>Work Item</span><span>${t.wi} · ${esc(S.wis[t.wi].titulo)}</span><span>Columna</span><span>${Mo.COL(t.col)}</span>
+        <span>Debe actuar</span><span>${esc(da.txt)}</span><span>Issue · PR</span><span>${t.issue} · ${t.pr}</span><span>SHA actual</span><span>${t.sha}</span>
+        <span>Thread</span><span class="idtag">${t.hilo}</span></div>${cajaAsunto(t.ref,'auto')}
+        <div style="margin-top:8px"><button ${act({type:'ABRIR_EN_CANAL'})}>Abrir en el canal ↗</button></div>`;
+    }
+    if(k.pestana==='hilo') cuerpo = `<div class="idtag">Thread ${t.hilo} · el mismo que en #${Mo.PROYECTOS[t.p].canal}</div>`+mensajes(t.hilo,null)+compositor(t.hilo);
+    if(k.pestana==='evidencia') cuerpo = intentos(t,k.intento);
+    panel = `<div class="col panel"><div style="display:flex;justify-content:space-between;align-items:center"><b>${t.ref} · ${esc(t.titulo)}</b><button class="link" ${act({type:'CERRAR_TARJETA'})}>cerrar</button></div>${fuera}<div class="ptabs">${ptabs}</div>${cuerpo}</div>`;
+  }
+  return `<div class="view kan ${panel?'':'sin'}"><div class="col"><div class="cols">${cols}</div></div>${panel}</div>`;
+}
+function cajaAsunto(ref,desde){
+  const a = Mo.asuntoAbiertoDe(S,ref);
+  if(a){
+    if(a.grupo==='fuera') return `<div class="asunto ext"><b>${esc(a.titulo)}</b><div>${esc(a.detalle)}</div><div style="font-size:12px;color:var(--mute);margin-top:4px">Se resuelve en T3. ESF lo retira al observar el resultado.</div></div>`;
+    return `<div class="asunto"><b><span class="bang">!</span> ${esc(a.titulo)}</b> <span class="pill">${Mo.PROYECTOS[a.p].nombre}</span><div>${esc(a.detalle)}</div>
+      <div class="o">${a.opciones.map(o=>`<button class="primary" ${act({type:'DECIDIR',asunto:a.id,opcion:o,desde})}>${esc(o)}</button>`).join('')}</div></div>`;
+  }
+  const res = Object.values(S.asuntos).filter(x=>x.estado!=='abierto' && x.tareas.includes(ref)).map(x=>({x,d:Mo.decisionDe(S,x.id)})).pop();
+  if(res && res.d) return `<div class="asunto done">✓ ${esc(res.x.titulo)}: «${esc(res.d.opcion)}» · ${Mo.nombre(res.d.quien)} desde ${esc(res.d.desde)} a las ${res.d.hora}</div>`;
+  return '';
+}
+function mensajes(hid,etapa){
+  const h = S.hilos[hid];
+  const ms = h.mensajes.filter(m=>!etapa || m.etapa===etapa);
+  return `<div class="msgs">${ms.map(m=>{
+    const nuevo = m.tipo!=='evento' && m.autor!=='carlos' && !S.leidos.includes(m.id);
+    if(m.tipo==='evento') return `<div class="msg evento">· ${esc(m.texto)} <span class="idtag">${m.hora}</span></div>`;
+    const sync = m.sync==='pendiente' ? `<span class="sync pendiente">⏳ pendiente con GitHub</span>` :
+      m.sync==='fallida' ? `<span class="sync fallida">✕ no se publicó</span> <button class="link" ${act({type:'REINTENTAR',msg:m.id})}>Reintentar</button>` :
+      (m.clave && m.sync==='ok') ? `<span class="sync ok">✓ publicado</span>` : '';
+    return `<div class="msg ${m.tipo} ${nuevo?'nuevo':''}"><div class="h"><b>${Mo.nombre(m.autor)}</b>${m.etapa?`<span>${m.etapa}</span>`:''}<span>${m.hora}</span>${m.desde?`<span>desde ${esc(m.desde)}</span>`:''}<span class="idtag">${m.id}</span>${nuevo?'<span class="pill acc">nuevo</span>':''}</div>${esc(m.texto)} ${sync}</div>`;
+  }).join('') || '<div class="msg evento">Sin mensajes en esta etapa.</div>'}</div>`;
+}
+function compositor(hid){
+  const id = 'inp-'+hid;
+  return `<div class="composer"><input id="${id}" placeholder="Escribir en el hilo…"><button ${act({type:'_ENVIAR',hilo:hid})}>Enviar</button></div>`;
+}
+function intentos(t,sel){
+  if(!t.intentos.length) return `<div class="msg evento">Todavía no hay intentos.</div>`;
+  const ord = t.intentos.slice().sort((a,b)=>(b.vigente?1:0)-(a.vigente?1:0));
+  return ord.map(i=>`<div class="att ${i.vigente?'cur':''} ${sel===i.nombre?'on':''}" ${act({type:'ABRIR_EVIDENCIA',intento:i.nombre})}>
+    <b>${i.nombre}</b> · ${Mo.nombre(i.agente)} · ${i.sha} · CI ${i.ci} · ${esc(i.resultado)} ${i.vigente?'<span class="pill ok">vigente</span>':'<span class="pill">anterior</span>'}
+    ${sel===i.nombre?`<div style="margin-top:4px;color:#374151">${esc(i.detalle)}</div>`:''}</div>`).join('');
+}
+
+function vistaBoard(f){
+  const b = S.ui.board;
+  const proys = Object.values(Mo.PROYECTOS).filter(p=>Mo.pasa(f,p.id));
+  const side = `<div class="col side"><h5>Project Channels</h5>${proys.map(p=>{
+      const n = Object.values(S.hilos).filter(h=>h.p===p.id).reduce((a,h)=>a+Mo.sinLeer(S,h.id),0);
+      const bang = Object.values(S.asuntos).some(a=>a.p===p.id && a.estado==='abierto' && a.grupo==='decides');
+      return `<div class="it ${b.canal===p.id?'on':''}" ${act({type:'ABRIR_CANAL',p:p.id})}># ${p.canal}<span class="sp"></span>${bang?'<span class="bang">!</span>':''}${n?`<span class="unread">${n}</span>`:''}</div>`; }).join('')}
+    <h5>Organization</h5><div class="it" style="color:var(--dim)"># architecture</div><div class="it" style="color:var(--dim)"># human-approvals</div></div>`;
+  let tree = '<div class="col tree" style="color:var(--mute)">Elige un canal.</div>';
+  if(b.canal){
+    const wis = Object.values(S.wis).filter(w=>w.p===b.canal);
+    tree = `<div class="col tree"><div style="font-weight:600;margin:0 0 6px 4px">#${Mo.PROYECTOS[b.canal].canal}</div>${wis.map(w=>{
+      const fila = (hid,txt,ind) => { const n = Mo.sinLeer(S,hid); const t = Mo.tareaDeHilo(S,hid);
+        const bang = t ? (Mo.asuntoAbiertoDe(S,t.ref)||{}).grupo==='decides' : Object.values(S.asuntos).some(a=>a.hilo===hid&&a.estado==='abierto'&&a.grupo==='decides');
+        return `<div class="it ${ind?'ind':''} ${b.hilo===hid?'on':''}" ${act({type:'ABRIR_HILO',hilo:hid})}><span class="g">${txt}</span>${bang?'<span class="bang">!</span>':''}${n?`<span class="unread">${n}</span>`:''}</div>`; };
+      return fila(w.hilo,'▾ '+w.ref+' '+esc(w.titulo),false)+Object.values(S.tareas).filter(t=>t.wi===w.ref).map(t=>fila(t.hilo,t.ref+' '+esc(t.titulo),true)).join('');
+    }).join('')}</div>`;
+  }
+  let thr = '<div class="col thr" style="color:var(--mute)">Elige un hilo.</div>';
+  if(b.hilo){
+    const h = S.hilos[b.hilo], t = Mo.tareaDeHilo(S,b.hilo);
+    const da = t ? Mo.debeActuar(S,t) : {txt:'—'};
+    const chips = `<div class="chips"><button class="${!b.etapa?'on':''}" ${act({type:'FILTRAR_ETAPA',etapa:null})}>Todas las etapas</button>${Mo.ETAPAS.map(e=>`<button class="${b.etapa===e?'on':''}" ${act({type:'FILTRAR_ETAPA',etapa:e})}>${e}</button>`).join('')}</div>`;
+    const asunto = t ? cajaAsunto(t.ref,'auto') : (()=>{ const a = Object.values(S.asuntos).find(x=>x.hilo===b.hilo && x.estado==='abierto'); return a ? cajaAsunto(a.tareas[0],'auto') : ''; })();
+    const evid = t ? (b.evidencia ? `<div class="fold"><div style="display:flex;justify-content:space-between"><b>Tarjeta, intentos y evidencia</b><button class="link" ${act({type:'CERRAR_EVIDENCIA'})}>plegar</button></div>${intentos(t,b.intento)}</div>`
+                                   : `<div class="fold"><button class="link" ${act({type:'ABRIR_EVIDENCIA'})}>▸ Tarjeta, intentos y evidencia</button></div>`) : '';
+    thr = `<div class="col thr"><div class="thdr"><div style="display:flex;justify-content:space-between;gap:8px"><b>${h.ref} · ${esc(h.titulo)}</b><button ${act({type:'VER_EN_KANBAN'})}>Ver en Kanban ↗</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><span class="pill ${da.cls||''}">Debe actuar: ${esc(da.txt)}</span>${t?`<span class="pill">${t.issue}</span><span class="pill">PR ${t.pr}</span><span class="pill">SHA ${t.sha}</span>`:''}<span class="idtag">Thread ${h.id}</span></div>${chips}</div>
+      ${asunto}${evid}${mensajes(b.hilo,b.etapa)}${compositor(b.hilo)}</div>`;
+  }
+  return `<div class="view brd">${side}${tree}${thr}</div>`;
+}
+
+function vistaAgentes(f){
+  const a = S.ui.agentes;
+  const lista = Object.keys(Mo.AGENTES).map(id=>{ const runs = Mo.runsDeAgente(S,id).filter(r=>Mo.pasa(f,r.p));
+    return `<div class="row ${a.agente===id?'on':''}" ${act({type:'ABRIR_AGENTE',id})}><b>${Mo.nombre(id)}</b> · ${Mo.AGENTES[id].esp}<div style="font-size:12px;color:var(--mute)">${Mo.presencia(S,id)} · ${runs.length} Runs a la vista</div></div>`; }).join('');
+  let det = '<div class="col det" style="color:var(--mute)">Elige una ficha.</div>';
+  if(a.agente){
+    const runs = Mo.runsDeAgente(S,a.agente);
+    det = `<div class="col det"><b>${Mo.nombre(a.agente)}</b> · ${Mo.AGENTES[a.agente].esp} · <span class="pill">${Mo.presencia(S,a.agente)}</span>
+      <h2 style="margin-top:12px">Runs activos</h2>${runs.length?runs.map(r=>`<div class="run ${Mo.pasa(f,r.p)?'':'fuera'}">${r.ref} · ${esc(r.titulo)} · ${r.nombre} · ${r.etapa} · <b>${esc(r.estado)}</b> <span class="pill">${Mo.PROYECTOS[r.p].nombre}</span>${Mo.pasa(f,r.p)?'':' <span class="pill warn">fuera del filtro</span>'}
+      <div><button class="link" ${act({type:'ABRIR_HILO_RUN',ref:r.ref})}>Abrir su hilo ↗</button></div></div>`).join(''):'<div style="color:var(--mute)">Sin Runs activos.</div>'}</div>`;
+  }
+  return `<div class="view ag"><div class="col lst">${lista}</div>${det}</div>`;
+}
+
+function vistaCola(f,cola){
+  const c = S.ui.cola;
+  const grupo = (g,titulo) => { const xs = cola.filter(a=>a.grupo===g);
+    return `<div class="grp">${titulo}</div>`+(xs.length?xs.map(a=>`<div class="row ${c.asunto===a.id?'on':''} ${a.fueraDelFiltro?'fuera':''}" ${act({type:'ABRIR_ASUNTO',id:a.id})}>${g==='decides'?'<span class="bang">!</span> ':''}${esc(a.titulo)}<div style="font-size:12px;color:var(--mute)">${Mo.PROYECTOS[a.p].nombre}${a.fueraDelFiltro?' · fuera del filtro':''}</div></div>`).join(''):'<div class="row" style="color:var(--dim);cursor:default">Nada</div>'); };
+  let det = '<div class="col det" style="color:var(--mute)">Elige un asunto. Leerlo no lo retira.</div>';
+  if(c.asunto){
+    const a = S.asuntos[c.asunto];
+    const caja = a.estado==='abierto' ? cajaAsunto(a.tareas[0],'Cola de atención') : (()=>{ const d = Mo.decisionDe(S,a.id); return `<div class="asunto done">✓ ${esc(a.titulo)}: «${esc(d.opcion)}» · ${Mo.nombre(d.quien)} desde ${esc(d.desde)} a las ${d.hora}</div>`; })();
+    det = `<div class="col det"><div style="display:flex;justify-content:space-between"><b>${esc(a.titulo)}</b><span class="pill">${Mo.PROYECTOS[a.p].nombre}</span></div>${caja}
+      <div><button ${act({type:'IR_AL_HILO_ASUNTO'})}>Ir al hilo${S.reglas.hiloAsunto==='salta'?' ↗':''}</button> <span class="idtag">${a.hilo}</span></div>
+      ${c.hiloEnCola?`<div class="fold" style="margin-top:8px">${mensajes(a.hilo,null)}${compositor(a.hilo)}</div>`:''}</div>`;
+  }
+  return `<div class="view cola"><div class="col lst">${grupo('decides','Tú decides')}${grupo('fuera','Esperando fuera de ESF')}</div>${det}</div>`;
+}
+
+/* ---------- estado ---------- */
+function dibujarEstado(){
+  const r = Mo.resumen(S);
+  const filas = Object.entries(r).map(([k,v])=>`<tr class="${cambiados.has(k)?'chg':''}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+  const inv = Mo.invariantes(S).map(([t,ok])=>`<div style="color:${ok?'var(--ok)':'var(--bad)'}">${ok?'✓':'✕'} ${esc(t)}</div>`).join('');
+  const log = S.registro.map(x=>`<div class="${x.tipo}">${x.hora} · ${esc(x.texto)}</div>`).join('');
+  document.getElementById('estado').innerHTML = `<table class="st">${filas}</table><div class="inv">${inv}</div><div class="log">${log||'<div>Sin acciones todavía.</div>'}</div>`;
+}
+
+/* ---------- reglas ---------- */
+const REGLAS = [
+  {clave:'filtro',t:'1 · Filtro de Project',ops:[['global','Uno para todas las vistas','El selector de la barra vale en Kanban, Board, Agentes y Cola.'],['por_vista','Uno por vista','Cada vista recuerda su propio filtro.']]},
+  {clave:'cola',t:'2 · La Cola de atención y el filtro',ops:[['ignora','La Cola siempre muestra todo lo que decides','Lo que queda fuera del filtro aparece atenuado.'],['respeta','La Cola respeta el filtro','Con «Ventanilla», no ves lo que decides en Marea.']]},
+  {clave:'volver',t:'3 · Volver al punto exacto',ops:[['historial','Historial entre vistas + memoria de cada vista','← Volver restaura vista, filtro, tarjeta, hilo, etapa y evidencia.'],['memoria','Solo memoria de cada vista','Sin Volver: cada pestaña muestra su último estado.']]},
+  {clave:'tarjeta',t:'4 · El hilo desde la tarjeta del Kanban',ops:[['panel','En el panel de la tarjeta','El mismo Thread dentro del Kanban, con compositor.'],['salta','Salta al canal en el Agent Board','La tarjeta solo enlaza su Thread.']]},
+  {clave:'hiloAsunto',t:'5 · El hilo desde un Asunto de la Cola',ops:[['en_cola','Se muestra dentro de la Cola','El Agent Board conserva su punto.'],['salta','Salta al Agent Board','Cambia la memoria del Board.']]},
+  {clave:'arrastre',t:'6 · Arrastrar tarjetas',ops:[['propone','Arrastrar propone la acción del Workflow','Lo legal pide confirmación; lo ilegal vuelve con el motivo.'],['no','No se arrastra','Las columnas solo reflejan el estado.']]},
+  {clave:'leido',t:'7 · Cuándo un mensaje queda leído',ops:[['visible','Al verse el hilo en cualquier vista','Kanban, Board o Cola: el leído es uno solo.'],['board','Solo al abrir el hilo en el Agent Board','El panel del Kanban no limpia el contador.']]},
+];
+function dibujarReglas(){
+  document.getElementById('reglas').innerHTML = `<p style="margin:0 0 6px;color:var(--mute);font-size:12px">Las opciones marcadas al abrir son mi propuesta. Cambiarlas no reinicia los datos; los recorridos sí.</p>`+
+    REGLAS.map(r=>`<div class="regla"><div class="t">${r.t}</div>${r.ops.map(([v,n,d])=>`<label><input type="radio" name="r-${r.clave}" value="${v}" ${S.reglas[r.clave]===v?'checked':''} data-regla="${r.clave}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>`).join('');
+}
+
+/* ---------- eventos externos ---------- */
+const EVENTOS = [
+  ['GitHub confirma la publicación',{type:'GH_CONFIRMA'}],['GitHub falla',{type:'GH_FALLA'}],['Llega el eco del webhook',{type:'GH_ECO'}],
+  ['GitHub: merge de #57 completado',{type:'GH_MERGE'}],['T3: clave del CSV introducida',{type:'T3_RESUELTO'}],
+  ['Inés aprueba PR #57 en su sesión',{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'su sesión',quien:'ines'}],
+  ['Otra sesión tuya autoriza VE-024.1',{type:'DECIDIR',asunto:'a3',opcion:'Autorizar',desde:'otra sesión (móvil)'}],
+  ['Lumen escribe en VE-021.1',{type:'LLEGA_MENSAJE',hilo:'h-VE-021.1',autor:'lumen',texto:'Un hallazgo menor: el nombre del archivo no incluye la fecha.',etapa:'Calidad'}],
+  ['Atlas escribe en MA-014',{type:'LLEGA_MENSAJE',hilo:'h-MA-014',autor:'atlas',texto:'Recordatorio: el PR #57 sigue esperando decisión.',etapa:'Calidad'}],
+];
+function dibujarEventos(){
+  document.getElementById('eventos').innerHTML = EVENTOS.map(([n,a])=>`<button ${act(a)}>${esc(n)}</button>`).join('')+` <button ${act({type:'_REINICIAR'})}>Reiniciar datos</button>`;
+}
+
+/* ---------- recorridos ---------- */
+const IR = v => ({type:'IR_A_VISTA',vista:v});
+const RECORRIDOS = [
+ {id:'kanban',n:'1 · Desde Kanban',d:'Revisas la Task de Ventanilla «Generar el archivo» con el filtro en Ventanilla: abres su hilo y la evidencia del intento vigente. Te interrumpe la aprobación del PR de Marea. Al terminar quieres volver al punto exacto de Ventanilla.',
+  pasos:[
+   ['Pestaña Kanban',IR('kanban')],['Filtrar Project: Ventanilla',{type:'FILTRAR',p:'VE'}],
+   ['Abrir la tarjeta VE-021.1 «Generar el archivo»',{type:'ABRIR_TARJETA',ref:'VE-021.1'}],
+   ['Ver su hilo',{type:'PESTANA_TARJETA',pestana:'hilo'},'Regla 4: ¿se abre dentro del Kanban o salta al canal? Mira el id del Thread y el contador de no leídos (regla 7).'],
+   ['Abrir la evidencia del intento vigente (Build 2)',{type:'ABRIR_EVIDENCIA',intento:'Build 2'}],
+   ['Pestaña Cola de atención',IR('cola'),'Regla 2: ¿aparece «Aprobar PR #57» de Marea con el filtro en Ventanilla?'],
+   ['Abrir «Aprobar PR #57»',{type:'ABRIR_ASUNTO',id:'a2'}],
+   ['Aprobar PR',{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'auto'}],
+   ['← Volver',{type:'VOLVER'}],
+   ['Pestaña Kanban (por si no hubo Volver)',IR('kanban'),'¿Sigue abierta VE-021.1 en la misma pestaña, con Build 2 y el filtro en Ventanilla? En el estado, la columna de MA-014 dice «Aceptada · merge en curso».'],
+  ]},
+ {id:'canal',n:'2 · Desde el canal',d:'El mismo recorrido, empezando en #ventanilla y filtrando el hilo por la etapa Calidad. Esta vez abres el hilo del Asunto de Marea antes de aprobar. Con eso compruebas si el Agent Board conserva el punto de Ventanilla.',
+  pasos:[
+   ['Pestaña Agent Board',IR('board')],['Filtrar Project: Ventanilla',{type:'FILTRAR',p:'VE'}],
+   ['Abrir #ventanilla',{type:'ABRIR_CANAL',p:'VE'}],['Abrir el hilo VE-021.1',{type:'ABRIR_HILO',hilo:'h-VE-021.1'}],
+   ['Filtrar por la etapa Calidad',{type:'FILTRAR_ETAPA',etapa:'Calidad'}],
+   ['Desplegar la evidencia vigente (Build 2)',{type:'ABRIR_EVIDENCIA',intento:'Build 2'}],
+   ['Pestaña Cola de atención',IR('cola')],['Abrir «Aprobar PR #57»',{type:'ABRIR_ASUNTO',id:'a2'}],
+   ['Ir al hilo del asunto',{type:'IR_AL_HILO_ASUNTO'},'Regla 5: ¿el hilo de Marea se abre dentro de la Cola o reemplaza lo que el Agent Board recordaba?'],
+   ['Aprobar PR desde donde estés',{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'auto'}],
+   ['← Volver',{type:'VOLVER'}],['← Volver otra vez, solo si sigues fuera de #ventanilla › VE-021.1',{type:'_VOLVER_SI_FUERA',hilo:'h-VE-021.1'}],
+   ['Pestaña Agent Board',IR('board'),'¿Estás otra vez en #ventanilla › VE-021.1, con la etapa Calidad, la evidencia de Build 2 desplegada y el filtro en Ventanilla?'],
+  ]},
+ {id:'reflejo',n:'3 · Una decisión, todas las vistas',d:'Respondes la Pregunta bloqueante de Clef desde la tarjeta del Kanban. La misma decisión debe aparecer en el hilo, retirar el asunto de la Cola y devolver a Clef al trabajo en Agentes, sin crear otra conversación.',
+  pasos:[
+   ['Pestaña Kanban',IR('kanban')],['Abrir la tarjeta VE-021.2 «Aplicar filtros»',{type:'ABRIR_TARJETA',ref:'VE-021.2'}],
+   ['Responder «Zona de la sucursal»',{type:'DECIDIR',asunto:'q1',opcion:'Zona de la sucursal',desde:'auto'}],
+   ['Pestaña Cola de atención',IR('cola'),'La pregunta ya no está en «Tú decides».'],
+   ['Pestaña Agentes',IR('agentes')],['Abrir la ficha de Clef',{type:'ABRIR_AGENTE',id:'clef'},'VE-021.2 pasa de «Esperando respuesta» a «Trabajando» y sigue siendo el mismo Run (Build 1).'],
+   ['Abrir el hilo del Run de VE-021.2',{type:'ABRIR_HILO_RUN',ref:'VE-021.2'},'Hay un solo Message de decisión, de Carlos y desde Kanban, en el mismo Thread. La primera invariante sigue en verde.'],
+  ]},
+ {id:'arrastre',n:'4 · Arrastrar tarjetas',d:'Intentas mover tarjetas a mano: una bloqueada por una pregunta, una con una dependencia pendiente y dos por autorizar. Regla 6.',
+  pasos:[
+   ['Pestaña Kanban',IR('kanban')],['Filtrar Project: Ventanilla',{type:'FILTRAR',p:'VE'}],
+   ['Arrastrar VE-021.2 (bloqueada) a «En calidad»',{type:'ARRASTRAR',ref:'VE-021.2',col:'calidad'},'No se aplica y vuelve con el motivo. No crea mensajes ni Asuntos.'],
+   ['Arrastrar VE-024.2 a «En curso»',{type:'ARRASTRAR',ref:'VE-024.2',col:'en_curso'}],
+   ['Arrastrar VE-024.1 a «Autorizada»',{type:'ARRASTRAR',ref:'VE-024.1',col:'autorizada'},'Con «propone», pide confirmación. Todavía no se ha registrado nada.'],
+   ['Confirmar',{type:'CONFIRMAR'},'Se autoriza y, como está lista, se lanza de inmediato: En curso, con Pino.'],
+   ['Arrastrar VE-024.2 a «Autorizada»',{type:'ARRASTRAR',ref:'VE-024.2',col:'autorizada'}],
+   ['Confirmar',{type:'CONFIRMAR'},'Queda Autorizada, esperando a VE-024.1. No empieza.'],
+   ['Pestaña Cola de atención',IR('cola'),'Las dos autorizaciones salieron de «Tú decides».'],
+  ]},
+ {id:'repetida',n:'5 · Aprobación repetida',d:'La misma decisión llega dos veces: con un doble clic, con un botón que quedó abierto en otra vista y desde otra sesión mientras confirmas.',
+  pasos:[
+   ['Pestaña Kanban',IR('kanban')],['Abrir la tarjeta MA-014.1',{type:'ABRIR_TARJETA',ref:'MA-014.1'}],
+   ['Doble clic en «Aprobar PR»',[{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'Kanban'},{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'Kanban'}],'El segundo clic no se aplica. Hay una sola decisión.'],
+   ['«Aprobar PR» en la Cola, que seguía abierta',[IR('cola'),{type:'ABRIR_ASUNTO',id:'a2'},{type:'DECIDIR',asunto:'a2',opcion:'Aprobar PR',desde:'Cola de atención'}],'Simula un botón que no se había refrescado. Se rechaza e indica quién decidió y desde dónde.'],
+   ['Pestaña Kanban',IR('kanban')],
+   ['Arrastrar VE-024.1 a «Autorizada» (queda pidiendo confirmación)',[{type:'FILTRAR',p:'TODOS'},{type:'ARRASTRAR',ref:'VE-024.1',col:'autorizada'}]],
+   ['Mientras tanto, otra sesión tuya la autoriza',{type:'DECIDIR',asunto:'a3',opcion:'Autorizar',desde:'otra sesión (móvil)'}],
+   ['Confirmar el arrastre',{type:'CONFIRMAR'},'No se autoriza dos veces ni se lanza un segundo Run.'],
+  ]},
+ {id:'sync',n:'6 · Comentario pendiente de GitHub',d:'Comentas en VE-021.1 desde la tarjeta mientras GitHub tarda en confirmar. Luego miras el mismo hilo en el canal. GitHub falla, reintentas con doble clic y al final llega el eco del webhook.',
+  pasos:[
+   ['Pestaña Kanban',IR('kanban')],['Abrir la tarjeta VE-021.1',{type:'ABRIR_TARJETA',ref:'VE-021.1'}],['Ver su hilo',{type:'PESTANA_TARJETA',pestana:'hilo'}],
+   ['Comentar «Probé con 10 000 filas: abre bien.»',{type:'COMENTAR',hilo:'h-VE-021.1',texto:'Probé con 10 000 filas: abre bien.',desde:'auto',clave:'k-recorrido'},'Aparece «pendiente con GitHub».'],
+   ['Pestaña Agent Board y abrir el hilo VE-021.1',[IR('board'),{type:'ABRIR_HILO',hilo:'h-VE-021.1'}],'Es el mismo Message, con el mismo id y estado. No hay copia.'],
+   ['GitHub falla',{type:'GH_FALLA'}],
+   ['Doble clic en «Reintentar»',[{type:'REINTENTAR',msg:'ultimo'},{type:'REINTENTAR',msg:'ultimo'}],'El segundo clic no reenvía.'],
+   ['Volver a enviar con doble clic en el compositor (misma clave)',{type:'COMENTAR',hilo:'h-VE-021.1',texto:'Probé con 10 000 filas: abre bien.',desde:'auto',clave:'k-recorrido'},'Se ignora: ya existe un comentario con esa clave.'],
+   ['GitHub confirma',{type:'GH_CONFIRMA'}],['Llega el eco del webhook',{type:'GH_ECO'},'Se reconoce por la marca anti-eco y no crea otro Message. El comentario se publicó una sola vez en GitHub.'],
+  ]},
+];
+let R = {id:null,paso:0};
+function dibujarRecorridos(){
+  const tabs = RECORRIDOS.map(r=>`<button class="${R.id===r.id?'on':''}" data-rec="${r.id}">${r.n}</button>`).join('');
+  let cuerpo = `<p class="wdesc">Elige un recorrido. Al empezar se reinician los datos y se mantienen las reglas elegidas. Repítelo con otras reglas para comparar.</p>`;
+  const r = RECORRIDOS.find(x=>x.id===R.id);
+  if(r){
+    cuerpo = `<p class="wdesc">${esc(r.d)}</p><div class="steps">${r.pasos.map(([t,a,mira],i)=>
+      `<div class="step"><span class="n">${i+1}</span><button class="${i<R.paso?'done':i===R.paso?'next':''}" data-paso="${i}" ${i!==R.paso?'disabled':''}>${esc(t)}</button></div>${mira&&i<R.paso?`<div class="mira">👁 ${esc(mira)}</div>`:''}`).join('')}</div>
+      ${R.paso>=r.pasos.length?'<p class="wdesc" style="margin-top:8px"><b>Fin del recorrido.</b> Cambia una regla y pulsa la pestaña del recorrido para repetirlo.</p>':''}`;
+  }
+  document.getElementById('recorridos').innerHTML = `<div class="wtabs">${tabs}</div>${cuerpo}`;
+}
+
+/* ---------- ciclo ---------- */
+function dibujar(){ dibujarApp(); dibujarEstado(); dibujarReglas(); dibujarRecorridos(); }
+dibujarEventos();
+document.addEventListener('click',e=>{
+  const rec = e.target.closest('[data-rec]');
+  if(rec){ R={id:rec.dataset.rec,paso:0}; S=Mo.estadoInicial(S.reglas); cambiados=new Set(); dibujar(); return; }
+  const paso = e.target.closest('[data-paso]');
+  if(paso){ const r = RECORRIDOS.find(x=>x.id===R.id); const a = r.pasos[R.paso][1]; R.paso++;
+    const lista = Array.isArray(a)?a:[a]; const antes = Mo.resumen(S);
+    lista.forEach(x=>{ if(x.type==='_VOLVER_SI_FUERA'){ if(S.ui.vista==='board' && S.ui.board.hilo===x.hilo){ S={...S,aviso:{texto:'Ya estás en el punto de partida: no hace falta otro Volver.',tipo:'nav'}}; return; } x={type:'VOLVER'}; } S=Mo.reducir(S,x); });
+    const despues = Mo.resumen(S); cambiados = new Set(Object.keys(despues).filter(k=>despues[k]!==antes[k])); dibujar(); return; }
+  const el = e.target.closest('[data-a]');
+  if(!el) return;
+  e.stopPropagation();
+  const a = JSON.parse(el.dataset.a);
+  if(a.type==='_REINICIAR'){ S=Mo.estadoInicial(S.reglas); R={id:null,paso:0}; cambiados=new Set(); dibujar(); return; }
+  if(a.type==='_ENVIAR'){ const inp = document.getElementById('inp-'+a.hilo); despachar({type:'COMENTAR',hilo:a.hilo,texto:inp.value,desde:'auto',clave:'k'+(claveLibre++)}); return; }
+  despachar(a);
+});
+document.addEventListener('change',e=>{
+  if(e.target.dataset && e.target.dataset.regla) despachar({type:'REGLA',clave:e.target.dataset.regla,valor:e.target.value});
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter' && e.target.id && e.target.id.startsWith('inp-')){ const hilo=e.target.id.slice(4); despachar({type:'COMENTAR',hilo,texto:e.target.value,desde:'auto',clave:'k'+(claveLibre++)}); }
+});
+/* arrastrar y soltar en el Kanban */
+document.addEventListener('dragstart',e=>{ const c = e.target.closest && e.target.closest('.kcard'); if(c){ e.dataTransfer.setData('text/plain',c.dataset.ref); } });
+document.addEventListener('dragover',e=>{ const k = e.target.closest && e.target.closest('.kcol'); if(k){ e.preventDefault(); k.classList.add('over'); } });
+document.addEventListener('dragleave',e=>{ const k = e.target.closest && e.target.closest('.kcol'); if(k) k.classList.remove('over'); });
+document.addEventListener('drop',e=>{ const k = e.target.closest && e.target.closest('.kcol'); if(!k) return; e.preventDefault();
+  const ref = e.dataTransfer.getData('text/plain'); if(ref) despachar({type:'ARRASTRAR',ref,col:k.dataset.col}); });
+dibujar();
+</script>
+</body>
+</html>
