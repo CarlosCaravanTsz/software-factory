@@ -2,23 +2,25 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>PROTOTIPO · Refinar un Work Item con varios agentes</title>
+<title>PROTOTIPO · Mesa de expertos para refinar un Work Item</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   PROTOTIPO DESECHABLE. No es código de producto.
   Pregunta: ¿Cómo se refina un Work Item con varios agentes hasta obtener una especificación y tareas? (issue #45 del mapa #20)
+  v2: la Mesa de expertos (hasta 3 agentes en una misma ventana) moderada por el Orchestrator.
   Forma: prototipo de lógica. Un módulo puro (Modelo) con estado y reductor, y una página fina que lo dibuja.
   Datos ficticios en memoria; nada se guarda ni se envía. Abrir con doble clic.
 -->
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--line:#e3e5ea;--text:#1d2129;--mute:#6b7280;--dim:#9ca3af;--accent:#4f46e5;--accent-soft:#eef2ff;
-  --ok:#15803d;--ok-soft:#ecfdf3;--bad:#b42318;--bad-soft:#fef3f2;--warn:#b54708;--warn-soft:#fffaeb;--chg:#fff7c2}
+  --ok:#15803d;--ok-soft:#ecfdf3;--bad:#b42318;--bad-soft:#fef3f2;--warn:#b54708;--warn-soft:#fffaeb;--chg:#fff7c2;--mod:#0f766e;--mod-soft:#f0fdfa}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
 button:hover{border-color:#c7cad1}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.warn{border-color:#fedf89;background:var(--warn-soft)}
+button.mini{font-size:11.5px;padding:1px 6px}
 button:disabled{opacity:.45;cursor:not-allowed}
 select{font:inherit;border:1px solid var(--line);border-radius:6px;padding:2px 6px;background:#fff}
 h1{font-size:19px;margin:0 0 4px}
@@ -39,6 +41,7 @@ h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)
 .pill.bad{border-color:#fda29b;color:var(--bad);background:var(--bad-soft)}
 .pill.warn{border-color:#fedf89;color:var(--warn);background:var(--warn-soft)}
 .pill.acc{border-color:#c7d2fe;color:var(--accent);background:var(--accent-soft)}
+.pill.mod{border-color:#99f6e4;color:var(--mod);background:var(--mod-soft)}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 .seg button{border:none;border-radius:0;border-right:1px solid var(--line)}
@@ -52,52 +55,66 @@ h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)
 .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
 .debe{margin-top:6px;font-size:12.5px}
 .debe b{color:#b45309}
-.colastrip{margin-top:6px;font-size:12px;color:var(--mute)}
+.colastrip{margin-top:4px;font-size:12px;color:var(--mute)}
 .aviso{padding:6px 12px;font-size:12.5px;border-bottom:1px solid var(--line)}
 .aviso.ok{background:var(--ok-soft);color:var(--ok)}
 .aviso.rechazo{background:var(--bad-soft);color:var(--bad)}
 .aviso.info{background:var(--accent-soft);color:#3730a3}
-.view{display:grid;grid-template-columns:270px minmax(0,1fr) 300px;height:560px}
+.view{display:grid;height:640px}
 .col{overflow:auto;min-height:0;border-right:1px solid var(--line);padding:10px 12px}
 .col:last-child{border-right:none}
+.plegada{padding:8px 4px;writing-mode:vertical-rl;color:var(--mute);cursor:pointer;font-size:12px;background:#fafbfc}
 .cerrada{position:absolute;inset:0;background:rgba(246,247,249,.92);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;font-size:14px;z-index:5}
+.colhdr{display:flex;justify-content:space-between;align-items:center}
 /* mapa */
 .dest{background:var(--accent-soft);border-radius:8px;padding:6px 8px;font-size:12.5px}
 .preg{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;cursor:pointer}
 .preg:hover{border-color:#c7cad1}
 .preg.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.preg.mesa{border-left:3px solid var(--mod)}
 .preg .t{font-weight:600;font-size:12.5px;margin:2px 0}
 .preg .r{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
-.turnos{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
-.turno{font-size:11px;border-radius:5px;padding:0 5px;background:#f3f4f6;color:#374151}
-.turno.trabajando{background:#eef2ff;color:#3730a3}
-.turno.esperando{background:#fffbeb;color:#b45309}
-.turno.dudoso{background:var(--bad-soft);color:var(--bad)}
-.turno.perdido,.turno.cancelado,.turno.detenido{text-decoration:line-through;color:var(--dim)}
 .lin{font-size:12.5px;margin:3px 0}
 .lin .g{color:var(--mute)}
-.filt{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+/* sala */
+.sala{display:flex;flex-direction:column;min-height:0;padding:0}
+.fichas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);background:#fafbfc}
+.ficha{border:1px solid var(--line);border-radius:8px;padding:5px 7px;background:#fff;font-size:12px;min-width:0}
+.ficha .n{font-weight:700;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ficha .e{font-size:11px;color:var(--mute)}
+.ficha.palabra{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.ficha.pide{border-color:#f59e0b;background:#fffbeb}
+.ficha.fuera{opacity:.6}
+.ficha.desc{border-color:#fda29b;background:var(--bad-soft)}
+.ficha.mod{border-color:#99f6e4;background:var(--mod-soft)}
+.ficha .b{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
+.sala .filt{display:flex;gap:4px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line)}
 .filt button.on{background:var(--accent-soft);border-color:#c7d2fe;color:var(--accent)}
-/* conversación */
-.phdr{border-bottom:1px solid var(--line);padding-bottom:7px;margin-bottom:8px}
-.phdr .t{font-weight:600}
+.conv{flex:1;overflow:auto;padding:8px 10px;min-height:0}
 .msgs{display:flex;flex-direction:column;gap:6px}
-.msg{border-radius:7px;padding:5px 8px;background:#f9fafb;font-size:12.5px}
-.msg.decision{background:#fff7ed;border:1px solid #fed7aa}
-.msg.consenso{background:#f5f3ff;border:1px dashed #c4b5fd}
+.msg{border-radius:8px;padding:5px 9px;background:#f9fafb;font-size:12.5px;max-width:92%}
+.msg.persona{align-self:flex-end;background:#eef2ff}
+.msg.decision{background:#fff7ed;border:1px solid #fed7aa;align-self:flex-end}
+.msg.turno{background:none;color:var(--mod);padding:1px 8px;font-size:12px;max-width:100%}
+.msg.evento{background:none;color:var(--mute);padding:1px 8px;font-size:12px;max-width:100%}
+.msg.sintesis{background:var(--mod-soft);border:1px solid #99f6e4;max-width:100%}
+.msg.ronda{background:var(--mod-soft);border:1px solid #99f6e4;max-width:100%}
 .msg.resultado{border-left:3px solid var(--ok)}
 .msg.bloqueo{border-left:3px solid var(--bad)}
-.msg.evento,.msg.turno{background:none;color:var(--mute);padding:2px 8px}
 .msg.nuevo{box-shadow:0 0 0 2px #fde68a}
 .msg .h{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:11.5px;color:var(--mute)}
 .msg .h b{color:var(--text)}
-.acts{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;display:flex;flex-direction:column;gap:5px}
-.acts .row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
-.acts .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.msg ol{margin:4px 0;padding-left:20px}
+.msg .rec{color:var(--mute)}
+.sint{display:grid;grid-template-columns:96px 1fr;gap:2px 8px;margin-top:3px}
+.sint span:nth-child(odd){color:var(--mod);font-weight:600}
+.comp{border-top:1px solid var(--line);padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:#fafbfc}
+.comp .row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.comp .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;min-width:62px}
+.espera{border:1px solid #f59e0b;background:#fffbeb;border-radius:8px;padding:6px 8px;font-size:12.5px}
 /* artefactos */
-.art{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;font-size:12.5px}
+.art,.task{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;font-size:12.5px}
 .art .t{font-weight:600}
-.task{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;font-size:12.5px}
 .task .r{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:3px}
 .imp{font-size:12px;margin-top:3px}
 .imp.modificar{color:var(--warn)}.imp.cancelar{color:var(--bad)}.imp.sin{color:var(--ok)}
@@ -126,102 +143,166 @@ table.st tr.chg td{background:var(--chg)}
 
 <script id="modelo">
 /* ============================================================
-   MÓDULO PURO: Refinamiento de un Work Item.
+   MÓDULO PURO: Refinamiento de un Work Item con una Mesa de expertos.
    Sin DOM. inicial(escenario) -> estado; reducir(estado, acción) -> estado nuevo.
+   La conversación de cada pregunta es un guion de "intervenciones" que el Orchestrator
+   modera paso a paso; lo que se valida es la mecánica (palabra, peticiones, réplicas,
+   rondas, interrupciones, decisiones), no el texto.
    ============================================================ */
 const Modelo = (() => {
   const MAX_RONDAS = 3;
-  const TECNICAS = {entrevista:'Entrevista', lluvia:'Lluvia de ideas', investigacion:'Investigación', prototipo:'Prototipo', debate:'Debate', arena:'Arena'};
+  const MODOS = {entrevista:'Entrevista', lluvia:'Lluvia de ideas', debate:'Debate', arena:'Arena', investigacion:'Investigación', prototipo:'Prototipo'};
   const MIEMBROS = {
     carlos:{nombre:'Carlos', persona:true, rol:{VE:'Gestor', MA:'Gestor'}},
     lia:{nombre:'Lía', persona:true, rol:{VE:'Colaborador', MA:'Lector'}},
     atlas:{nombre:'Atlas', esp:'Orchestrator', rol:{VE:'Gestor', MA:'Gestor'}},
     nova:{nombre:'Nova', esp:'Product Owner', modelo:'Sonnet 5.5 · alto', rol:{VE:'Colaborador', MA:'Colaborador'}},
     trazo:{nombre:'Trazo', esp:'Architect', modelo:'Opus 5.5 · alto', rol:{VE:'Colaborador', MA:'Colaborador'}},
-    sonda:{nombre:'Sonda', esp:'Explorer', modelo:'Sonnet 5.5 · medio', rol:{VE:'Colaborador', MA:'Colaborador'}},
+    sonda:{nombre:'Sonda', esp:'Explorer', modelo:'GPT 6.3 Astra · medio', rol:{VE:'Colaborador', MA:'Colaborador'}},
     clef:{nombre:'Clef', esp:'Builder', modelo:'GPT 6.3 Astra · medio', rol:{VE:'Colaborador', MA:'Colaborador'}},
     lumen:{nombre:'Lumen', esp:'Reviewer', modelo:'Grok 4.7 · alto', rol:{VE:'Colaborador', MA:'Colaborador'}},
-    anonimo:{nombre:'Propuesta anónima', esp:'Arena'},
   };
 
   const ESCENARIOS = {
     VE: {
       project:{id:'VE', nombre:'Ventanilla', canal:'#ventanilla'},
-      wi:{id:'VE-031', titulo:'Recordatorios de cita por WhatsApp', tipo:'Feature', urgencia:'L3', alcance:'Broad', ruta:'Definición de producto', conduce:'nova'},
+      wi:{id:'VE-031', titulo:'Recordatorios de cita por WhatsApp', tipo:'Feature', urgencia:'L3', alcance:'Broad', ruta:'Definición de producto', ponente:'nova'},
+      mesa:['nova', 'trazo', 'sonda'],
       destino:'Spec aprobada de los recordatorios de cita, con sus Tasks listas para Planificación.',
       niebla:['Recordatorio por SMS para pacientes sin WhatsApp: depende de cuántos lo usan.'],
-      issuePadre:'#140',
+      issuePadre:'#140', issueBase:140,
       preguntas:[
-        {id:'P1', titulo:'¿Qué problema deben resolver los recordatorios?', tecnica:'lluvia', deps:[], clase:'decision',
+        {id:'P1', titulo:'¿Qué problema deben resolver los recordatorios?', modo:'lluvia', deps:[],
          opciones:[{id:'ab', texto:'Reducir inasistencias y permitir confirmar o cancelar desde el mensaje'},
                    {id:'a', texto:'Solo reducir inasistencias con un aviso previo'},
                    {id:'abc', texto:'Lo anterior y además una lista de espera que ocupe los huecos cancelados'}],
          recomendada:'ab',
-         alternativas:'(a) avisar 24 h antes para reducir inasistencias · (b) confirmar o cancelar desde el mismo mensaje · (c) lista de espera que ocupa los huecos cancelados.',
-         fuera:{siOpcion:'ab', texto:'Lista de espera que ocupa los huecos cancelados', motivo:'es otra capacidad y no hace falta para reducir inasistencias'}},
-        {id:'P2', titulo:'¿Cuándo y cuántas veces se envía el recordatorio?', tecnica:'entrevista', deps:['P1'], clase:'decision',
-         pregunta:'¿Basta un recordatorio 24 h antes o quieres también uno el mismo día? ¿Hay horas en las que no se debe enviar?',
-         respuesta:'24 h antes, y otro 2 h antes solo si no confirmó. Nada entre las 21:00 y las 8:00.',
-         propuesta:'Dos envíos: 24 h antes y 2 h antes si sigue sin confirmar; nunca entre las 21:00 y las 8:00.'},
-        {id:'P3', titulo:'¿Qué puede contestar el paciente?', tecnica:'prototipo', deps:['P2'], clase:'decision',
+         fuera:{siOpcion:'ab', texto:'Lista de espera que ocupa los huecos cancelados', motivo:'se medirá después de los recordatorios'},
+         interjeccion:{a:'trazo', texto:'@Trazo, ¿cuesta mucho la opción (b)?', respuesta:'Poco: un webhook actualiza la cita cuando el paciente pulsa un botón. Lo caro sería (c).'},
+         beats:[
+           {t:'palabra', a:'nova', x:'Propongo tres opciones: (a) avisar 24 h antes; (b) confirmar o cancelar desde el mismo mensaje; (c) una lista de espera que ocupe los huecos cancelados. Recomiendo (a) + (b).'},
+           {t:'pide', a:'trazo', m:'discrepo sobre (c)'},
+           {t:'pide', a:'sonda', m:'tengo un dato'},
+           {t:'palabra', a:'trazo', to:'nova', x:'Sin (c), los huecos cancelados se pierden igual. Yo la incluiría.'},
+           {t:'palabra', a:'sonda', x:'Dato: el 18 % de las citas acaban en inasistencia y solo el 8 % se cancela con antelación.'},
+           {t:'modo', modo:'debate', m:'Nova y Trazo discrepan sobre incluir (c).',
+            si:[{t:'ronda', n:1},
+                {t:'pide', a:'nova', m:'réplica a Trazo'},
+                {t:'palabra', a:'nova', to:'trazo', x:'Con un 8 % de cancelaciones, la lista de espera recupera poco. Mejor medir después de (b).'},
+                {t:'pide', a:'trazo', m:'réplica a Nova'},
+                {t:'palabra', a:'trazo', to:'nova', x:'De acuerdo, si (c) queda registrada como Solicitud para medirla después.'},
+                {t:'pide', a:'sonda', m:'repetir el dato'},
+                {t:'deniega', a:'sonda', m:'el dato ya consta en la conversación'},
+                {t:'sintesis', acuerdos:'(a) y (b) atacan las inasistencias; (c) se mide después, como Solicitud aparte.', desacuerdos:'Ninguno tras el debate.', rec:'ab', consenso:true}],
+            no:[{t:'sintesis', acuerdos:'(a) y (b) atacan las inasistencias.', desacuerdos:'Trazo incluiría (c); Nova no.', rec:'ab'}]},
+         ]},
+        {id:'P2', titulo:'¿Cuándo y cuántas veces se envía el recordatorio?', modo:'entrevista', deps:['P1'],
+         opciones:[{id:'prop', texto:'Dos envíos (24 h y 2 h antes si no confirmó), solo el de 2 h con menos de 24 h de antelación, nunca de 21:00 a 8:00, en la hora de la clínica'}],
+         recomendada:'prop',
+         interjeccion:{a:'nova', texto:'@Nova, ¿y si el paciente ya confirmó por teléfono?', respuesta:'Entonces la cita ya está confirmada y no se envía el de 2 h.'},
+         beats:[
+           {t:'preguntas', items:[
+             {a:'nova', x:'¿Basta un recordatorio 24 h antes o quieres también uno el mismo día?', r:'24 h antes y otro 2 h antes, solo si no confirmó.'},
+             {a:'trazo', x:'¿Hay franjas en las que no se debe enviar?', r:'Nada entre las 21:00 y las 8:00.'},
+             {a:'nova', x:'¿Qué pasa con una cita reservada con menos de 24 h?', r:'Solo se envía el de 2 h.'}]},
+           {t:'palabra', a:'nova', x:'Con tus respuestas propongo: dos envíos, 24 h y 2 h antes si sigue sin confirmar; solo el de 2 h si se reservó con menos de 24 h; nunca entre las 21:00 y las 8:00.'},
+           {t:'pide', a:'trazo', m:'añado un riesgo'},
+           {t:'palabra', a:'trazo', x:'Las horas se calculan en la zona horaria de la clínica, no en la del teléfono del paciente.'},
+           {t:'sintesis', acuerdos:'Dos envíos con franja de silencio, en la hora de la clínica.', desacuerdos:'Ninguno.', rec:'prop', consenso:true},
+         ]},
+        {id:'P3', titulo:'¿Qué puede contestar el paciente?', modo:'prototipo', deps:['P2'],
          artefacto:'prototype/VE-031-respuesta · dos variantes del mensaje en un teléfono simulado',
          opciones:[{id:'A', texto:'Botones «Confirmar» y «Cancelar»; cualquier otro texto se deriva a recepción'},
                    {id:'B', texto:'Texto libre que interpreta un agente'}],
-         recomendada:'A'},
-        {id:'P4', titulo:'¿La plantilla de WhatsApp necesita aprobación previa?', tecnica:'investigacion', deps:[], clase:'hecho',
+         recomendada:'A',
+         beats:[
+           {t:'trabaja', a:'nova', x:'prepara el prototipo'},
+           {t:'artefacto', a:'nova', x:'Prototipo listo con dos variantes: A) botones «Confirmar» y «Cancelar»; B) texto libre que interpreta un agente. Recomiendo A.'},
+           {t:'pide', a:'trazo', m:'critico la variante B'},
+           {t:'palabra', a:'trazo', to:'nova', x:'B obliga a que un agente lea mensajes de pacientes: datos sensibles y errores de interpretación.'},
+           {t:'pide', a:'nova', m:'réplica a Trazo'},
+           {t:'palabra', a:'nova', to:'trazo', x:'De acuerdo. Con A, cualquier texto libre se deriva a recepción sin interpretarlo.'},
+           {t:'sintesis', acuerdos:'Botones; el texto libre va a recepción.', desacuerdos:'Ninguno.', rec:'A', consenso:true},
+         ]},
+        {id:'P4', titulo:'¿La plantilla de WhatsApp necesita aprobación previa?', modo:'investigacion', deps:['P1'], a:'sonda',
          hecho:'Sí. Un mensaje que inicia la empresa fuera de la ventana de 24 h exige una plantilla aprobada por Meta, y la aprobación puede tardar hasta 24 h.',
          fuente:'WhatsApp Business Platform · documentación de plantillas de mensajes'},
       ],
       tasks:[
-        {id:'VE-031.1', titulo:'Programar los envíos 24 h y 2 h antes', obligatoria:true, decisiones:['P1','P2','P4'], deps:[], criterios:['Envía 24 h antes', 'Envía 2 h antes solo sin confirmación', 'Nunca entre 21:00 y 8:00']},
+        {id:'VE-031.1', titulo:'Programar los envíos 24 h y 2 h antes', obligatoria:true, decisiones:['P1','P2','P4'], deps:[], criterios:['Envía 24 h antes', 'Envía 2 h antes solo sin confirmación', 'Nunca entre 21:00 y 8:00, en la hora de la clínica']},
         {id:'VE-031.2', titulo:'Confirmar o cancelar con botones', obligatoria:true, decisiones:['P1','P3'], deps:['VE-031.1'], criterios:['Los botones actualizan la cita', 'Otro texto llega a recepción']},
         {id:'VE-031.3', titulo:'Panel de recordatorios enviados', obligatoria:false, decisiones:['P1'], deps:['VE-031.1'], criterios:['Lista los envíos del día con su estado']},
       ],
-      issueBase:140,
     },
     MA: {
       project:{id:'MA', nombre:'Marea', canal:'#marea'},
-      wi:{id:'MA-022', titulo:'Calcular las rutas de reparto en menos de 5 s', tipo:'Change', urgencia:'L2', alcance:'Broad', ruta:'Exploración técnica', conduce:'trazo'},
+      wi:{id:'MA-022', titulo:'Calcular las rutas de reparto en menos de 5 s', tipo:'Change', urgencia:'L2', alcance:'Broad', ruta:'Exploración técnica', ponente:'trazo'},
+      mesa:['trazo', 'nova', 'sonda'],
       destino:'Spec aprobada para calcular las rutas en menos de 5 s con 500 pedidos, con sus Tasks listas para Planificación.',
       niebla:['Rutas en tiempo real cuando un repartidor se desvía: depende de la caché que se elija.'],
-      issuePadre:'#88',
+      issuePadre:'#88', issueBase:88,
       preguntas:[
-        {id:'P1', titulo:'¿Dónde se pierde el tiempo al calcular las rutas?', tecnica:'investigacion', deps:[], clase:'hecho',
+        {id:'P1', titulo:'¿Dónde se pierde el tiempo al calcular las rutas?', modo:'investigacion', deps:[], a:'sonda',
          hecho:'El 85 % del tiempo es la matriz de distancias: con 300 pedidos son 90 000 consultas a la API de mapas, sin caché.',
          fuente:'Perfil del cálculo en main@7d2c1e0 · rutas/matriz.ts'},
-        {id:'P2', titulo:'¿Cómo se obtiene la matriz de distancias?', tecnica:'arena', deps:['P1'], clase:'decision',
-         opciones:[{id:'A', texto:'Caché de distancias por pares de celdas de zona, válida 24 h', modelo:'Opus 5.5'},
-                   {id:'B', texto:'Consultas por lotes al endpoint de matriz del proveedor, sin caché', modelo:'GPT 6.3 Astra'},
-                   {id:'C', texto:'Precálculo nocturno de la matriz por zona', modelo:'Grok 4.7'}],
-         recomendada:null},
-        {id:'P3', titulo:'¿Se aceptan distancias de hasta 24 h de antigüedad?', tecnica:'debate', deps:['P2'], clase:'decision',
-         rondas:[
-           {nova:'No: un corte de calle hace llegar tarde al repartidor.', trazo:'Sí, si una incidencia de tráfico invalida la celda.', sonda:'En el último mes cambió el 2 % de los pares en un día.'},
-           {nova:'Solo si la invalidación es inmediata.', trazo:'La invalidación por incidencia cubre ese caso.', sonda:'El proveedor publica las incidencias con 5 min de retraso.'},
-           {nova:'5 min siguen siendo demasiados en hora punta.', trazo:'Es aceptable frente a los 40 s actuales.', sonda:'No hay datos de hora punta.'}],
-         sintesis:['Acuerdo: el riesgo son los cortes de calle. Desacuerdo: si 24 h es aceptable.',
-                   'Acuerdo: hace falta invalidar por incidencia. Desacuerdo: si 5 min de retraso es aceptable.',
-                   'Sin acuerdo sobre la hora punta.'],
-         consenso:'Distancias válidas 24 h; una incidencia de tráfico invalida la celda',
+        {id:'P2', titulo:'¿Cómo se obtiene la matriz de distancias?', modo:'arena', deps:['P1'],
+         opciones:[{id:'A', texto:'Caché de distancias por pares de celdas de zona, válida 24 h'},
+                   {id:'B', texto:'Consultas por lotes al endpoint de matriz del proveedor, sin caché'},
+                   {id:'C', texto:'Precálculo nocturno de la matriz por zona'}],
+         recomendada:null,
+         beats:[
+           {t:'paralelo', arena:true, x:{trazo:'Caché de distancias por pares de celdas de zona, válida 24 h.', sonda:'Consultas por lotes al endpoint de matriz del proveedor, sin caché.', nova:'Precálculo nocturno de la matriz por zona.'}, etiquetas:{trazo:'A', sonda:'B', nova:'C'}},
+           {t:'sintesis', acuerdos:'Las tres eliminan las 90 000 consultas individuales.', desacuerdos:'A depende de cuánta antigüedad se acepte; B sigue atada al proveedor; C no cubre los pedidos del día.', rec:null},
+         ]},
+        {id:'P3', titulo:'¿Se aceptan distancias de hasta 24 h de antigüedad?', modo:'debate', deps:['P2'],
          opciones:[{id:'si', texto:'Distancias válidas 24 h; una incidencia de tráfico invalida la celda'},
                    {id:'no', texto:'Sin caché en hora punta; caché de 24 h el resto del día'}],
-         recomendada:null},
-        {id:'P4', titulo:'¿Cómo se demuestra la mejora?', tecnica:'entrevista', deps:[], clase:'decision',
-         pregunta:'¿Qué umbral quieres y con qué volumen? ¿p95 o media?',
-         respuesta:'p95 por debajo de 5 s con 500 pedidos.',
-         propuesta:'Prueba de rendimiento en CI: p95 por debajo de 5 s con 500 pedidos sintéticos.'},
+         recomendada:null,
+         interjeccion:{a:'sonda', texto:'@Sonda, ¿hay datos de hora punta?', respuesta:'No. Solo tengo el agregado diario; medir la hora punta llevaría una semana.'},
+         beats:[
+           {t:'ronda', n:1},
+           {t:'paralelo', x:{nova:'No: un corte de calle hace llegar tarde al repartidor.', trazo:'Sí, si una incidencia de tráfico invalida la celda.', sonda:'En el último mes cambió el 2 % de los pares en un día.'}},
+           {t:'ronda', n:2},
+           {t:'pide', a:'nova', m:'discrepo de Trazo'},
+           {t:'pide', a:'sonda', m:'tengo un dato'},
+           {t:'palabra', a:'nova', to:'trazo', x:'La invalidación tendría que ser inmediata.'},
+           {t:'palabra', a:'sonda', x:'El proveedor publica las incidencias con 5 min de retraso.'},
+           {t:'ronda', n:3},
+           {t:'pide', a:'trazo', m:'réplica a Nova'},
+           {t:'palabra', a:'trazo', to:'nova', x:'5 min de retraso es aceptable frente a los 40 s actuales.'},
+           {t:'pide', a:'nova', m:'réplica a Trazo'},
+           {t:'palabra', a:'nova', to:'trazo', x:'En hora punta, 5 min son muchos repartos tarde.'},
+           {t:'pide', a:'trazo', m:'otra réplica'},
+           {t:'deniega', a:'trazo', m:'se agotaron las 3 rondas'},
+           {t:'sintesis', acuerdos:'El riesgo son los cortes de calle y hace falta invalidar por incidencia.', desacuerdos:'Si 5 min de retraso son aceptables en hora punta.', rec:null},
+         ]},
+        {id:'P4', titulo:'¿Cómo se demuestra la mejora?', modo:'entrevista', deps:[],
+         opciones:[{id:'prop', texto:'Prueba de rendimiento en CI: p95 por debajo de 5 s con 500 pedidos sintéticos'}],
+         recomendada:'prop',
+         beats:[
+           {t:'preguntas', items:[
+             {a:'trazo', x:'¿p95 o media, y con qué volumen?', r:'p95 por debajo de 5 s con 500 pedidos.'},
+             {a:'nova', x:'¿Qué espera hoy el despachador al pulsar «Calcular rutas»?', r:'Ver las rutas sin una pantalla de carga larga.'}]},
+           {t:'palabra', a:'trazo', x:'Propongo una prueba de rendimiento en CI: p95 por debajo de 5 s con 500 pedidos sintéticos.'},
+           {t:'sintesis', acuerdos:'p95 < 5 s con 500 pedidos, comprobado en CI.', desacuerdos:'Ninguno.', rec:'prop', consenso:true},
+         ]},
       ],
       tasks:[
         {id:'MA-022.1', titulo:'Caché de la matriz por celdas', obligatoria:true, decisiones:['P1','P2','P3'], deps:[], criterios:['Reutiliza distancias de la caché', 'Validez de 24 h']},
         {id:'MA-022.2', titulo:'Invalidar celdas por incidencias de tráfico', obligatoria:true, decisiones:['P3'], deps:['MA-022.1'], criterios:['Una incidencia invalida sus celdas']},
         {id:'MA-022.3', titulo:'Prueba de rendimiento con 500 pedidos', obligatoria:true, decisiones:['P4'], deps:['MA-022.1'], criterios:['p95 < 5 s con 500 pedidos en CI']},
       ],
-      issueBase:88,
       reapertura:{
-        P3:{tecnica:'entrevista',
-            pregunta:'Con un máximo de 1 h por contrato, ¿mantenemos la caché o volvemos a consultas por lotes?',
-            respuesta:'Caché de 1 h, sin invalidación por incidencias.',
-            propuesta:'Distancias válidas 1 h; no se invalida por incidencias.',
+        P3:{modo:'entrevista',
+            opciones:[{id:'prop', texto:'Distancias válidas 1 h; no se invalida por incidencias'}], recomendada:'prop',
+            interjeccion:null,
+            beats:[
+              {t:'preguntas', items:[
+                {a:'trazo', x:'Con un máximo de 1 h, ¿mantenemos la caché o volvemos a consultas por lotes?', r:'Caché de 1 h, sin invalidación por incidencias.'},
+                {a:'nova', x:'¿Hay que avisar al despachador si una ruta usa distancias de hace más de 30 min?', r:'No en esta entrega.'}]},
+              {t:'palabra', a:'trazo', x:'Propongo distancias válidas 1 h, sin invalidar por incidencias. MA-022.1 cambia su validez y MA-022.2 deja de hacer falta.'},
+              {t:'sintesis', acuerdos:'Caché de 1 h, sin invalidación.', desacuerdos:'Ninguno.', rec:'prop', consenso:true},
+            ],
             impactos:{'MA-022.1':{tipo:'modificar', texto:'Validez de 1 h en lugar de 24 h', criterios:['Reutiliza distancias de la caché', 'Validez de 1 h']},
                       'MA-022.2':{tipo:'cancelar', texto:'Con 1 h de validez no hace falta invalidar por incidencias'},
                       'MA-022.3':{tipo:'sin cambios', texto:'No depende de P3'}}}},
@@ -236,188 +317,199 @@ const Modelo = (() => {
   const esc = s => ESCENARIOS[s.esc];
   const P = (s, id) => s.preguntas.find(p => p.id === id);
   const T = (s, id) => s.tasks.find(t => t.id === id);
+  const MB = (s, id) => s.mesa.find(m => m.id === id);
   const cerrada = p => p.estado === 'resuelta' || p.estado === 'fuera de alcance';
-  const ACTIVOS = ['trabajando', 'esperando a la persona', 'dudoso'];
 
   function guion(s, p) {
     const base = esc(s).preguntas.find(x => x.id === p.id);
     const re = p.reabierta && esc(s).reapertura && esc(s).reapertura[p.id];
-    const g = Object.assign({}, base, re || {});
-    // Respuestas genéricas si una persona cambió la técnica propuesta.
-    const ops = g.opciones || (g.propuesta ? [{id:'prop', texto:g.propuesta}] : [{id:'hecho', texto:g.hecho}]);
-    g.opciones = ops;
-    g.pregunta = g.pregunta || `¿Cuál de estas opciones prefieres? ${ops.map(o => o.texto).join(' · ')}`;
-    g.respuesta = g.respuesta || `La primera: ${ops[0].texto}.`;
-    g.propuesta = g.propuesta || ops[0].texto;
-    g.alternativas = g.alternativas || ops.map(o => o.texto).join(' · ');
-    g.artefacto = g.artefacto || `prototype/${s.wi.id}-${p.id.toLowerCase()} · una variante por opción`;
-    g.rondas = g.rondas || [0, 1, 2].map(i => ({nova:`Posición ${i + 1} de producto.`, trazo:`Posición ${i + 1} técnica.`, sonda:`Datos de la ronda ${i + 1}.`}));
-    g.sintesis = g.sintesis || ['Sin acuerdo todavía.', 'Sin acuerdo todavía.', 'Sin acuerdo.'];
-    g.consenso = g.consenso || ops[0].texto;
-    return g;
+    return Object.assign({}, base, re || {});
   }
-
-  function reloj(s) { s.min += 2; const h = Math.floor(s.min / 60), m = s.min % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+  function reloj(s) { s.min += 1; const h = Math.floor(s.min / 60), m = s.min % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
   function msg(s, autor, preg, tipo, texto, extra) { s.msgs.push(Object.assign({id:++s.seq.msg, h:reloj(s), autor, preg, tipo, texto}, extra || {})); }
   function rechazo(s, texto) { s.aviso = {tipo:'rechazo', texto}; return s; }
   function ok(s, texto) { s.aviso = {tipo:'ok', texto}; }
-  function nuevoRun(s, agente, preg, extra) {
+  function nuevoRun(s, agente, extra) {
     extra = extra || {};
-    const id = 'R' + (++s.seq.run);
-    const r = {id, agente, preg, task:extra.task || null, modelo:extra.modelo ? extra.modelo + ' · alto' : MIEMBROS[agente].modelo,
-               estado:extra.estado || 'trabajando', et:'ET-' + (400 + s.seq.run), etapa:extra.etapa || 'Refinamiento', encargo:extra.encargo || null, nombre:extra.nombre || null};
-    s.runs.push(r);
-    return r;
+    const r = {id:'R' + (++s.seq.run), agente, task:extra.task || null, modelo:MIEMBROS[agente].modelo, estado:extra.estado || 'activo',
+               et:'ET-' + (400 + s.seq.run), etapa:extra.etapa || 'Refinamiento', encargo:extra.encargo || null, nombre:extra.nombre || null};
+    s.runs.push(r); return r;
   }
+  function runDe(s, agente) { return s.runs.find(r => r.agente === agente && r.etapa === 'Refinamiento' && ['activo', 'dudoso'].includes(r.estado)); }
   function nuevoAsunto(s, a) { a.id = 'A' + (++s.seq.asunto); a.estado = 'abierto'; s.asuntos.push(a); return a; }
   function asuntoAbierto(s, tipo) { return s.asuntos.find(a => a.tipo === tipo && a.estado === 'abierto'); }
   function exigirPersona(s, por, que) {
     if (!esPersona(por)) return `${quien(por)} no puede ${que}: es un acto de una persona.`;
-    if (s.app === 'cerrada' && por === 'carlos') return 'La app de Carlos está cerrada. Los agentes siguen trabajando; las decisiones esperan a que vuelva.';
+    if (s.app === 'cerrada' && por === 'carlos') return 'La app de Carlos está cerrada. La Mesa sigue; lo que te toca espera a que vuelvas.';
+    return null;
+  }
+  function exigirParticipante(s, por, que) {
+    const e = exigirPersona(s, por, que); if (e) return e;
+    const r = rolDe(s, por);
+    if (!r || r === 'Lector') return `${nombre(por)} tiene el rol ${r || 'ninguno'} en ${s.project.nombre}: solo consulta.`;
     return null;
   }
   function exigirGestor(s, por, que) {
     const e = exigirPersona(s, por, que); if (e) return e;
     const r = rolDe(s, por);
-    if (r !== 'Gestor') return `${nombre(por)} tiene el rol ${r || 'ninguno'} en ${s.project.nombre}: puede participar y proponer, pero ${que} corresponde a un Gestor.`;
+    if (r !== 'Gestor') return `${nombre(por)} tiene el rol ${r || 'ninguno'} en ${s.project.nombre}: puede participar, pero ${que} corresponde a un Gestor.`;
     return null;
   }
+  function disponible(m) { return !['investigando', 'desconectado', 'pensando', 'redactando'].includes(m.estado); }
+  function calla(s) { s.mesa.forEach(m => { if (['tiene la palabra'].includes(m.estado)) m.estado = 'callado'; }); }
 
   function inicial(id) {
     const e = ESCENARIOS[id];
     return {
-      esc:id, min:9 * 60 + 30, app:'abierta', vistoHasta:0,
+      esc:id, min:9 * 60 + 30, app:'abierta', vistoHasta:0, nuevosDesde:null,
       project:clon(e.project), wi:Object.assign(clon(e.wi), {etapa:'Triage confirmado', etapaPrevia:null}), destino:e.destino,
       refin:{estado:'sin abrir', abiertoPor:null, planConfirmado:false},
-      preguntas:e.preguntas.map(p => ({id:p.id, titulo:p.titulo, tecnica:p.tecnica, deps:[...p.deps], clase:p.clase, estado:'sin proponer',
-                                        ronda:0, opciones:null, recomendada:null, ciega:false, sinAcuerdo:false, resolucion:null, anteriores:[], respuestas:[], reabierta:false})),
+      mesa:[], sala:null,
+      preguntas:e.preguntas.map(p => ({id:p.id, titulo:p.titulo, modo:p.modo, deps:[...p.deps], estado:'sin proponer', opciones:null, recomendada:null,
+                                        ciega:false, sinAcuerdo:false, resolucion:null, anteriores:[], respuestas:[], reabierta:false})),
       niebla:[...e.niebla], fuera:[], runs:[], msgs:[], prototipos:[], fuentes:[],
-      spec:{version:0, estado:null, vigente:0, impactos:null, versiones:[]},
-      tasks:[], asuntos:[], github:['Sin issue padre: mientras dura el Refinamiento, el mapa vive solo en ESF.'],
+      spec:{version:0, estado:null, vigente:0, impactos:null, versiones:[]}, redactando:false,
+      tasks:[], asuntos:[], github:['Sin issue padre: mientras dura el Refinamiento, el mapa y la Mesa viven solo en ESF.'],
       seq:{run:0, msg:0, asunto:0, solicitud:207}, aviso:null,
     };
   }
 
-  function delegar(s, p) {
-    const g = guion(s, p), t = p.tecnica, cond = s.wi.conduce;
-    if (t === 'debate') {
-      p.ronda = 1; p.estado = 'en curso';
-      ['nova', 'trazo', 'sonda'].forEach(a => nuevoRun(s, a, p.id));
-      msg(s, 'atlas', p.id, 'turno', `Ronda de debate 1 de ${MAX_RONDAS}: pido posiciones en paralelo a Nova (Product Owner), Trazo (Architect) y Sonda (Explorer).`);
-      return;
-    }
-    if (t === 'arena') {
-      p.ciega = true; p.estado = 'en curso';
-      g.opciones.forEach((o, i) => nuevoRun(s, cond, p.id, {modelo:o.modelo || ['Opus 5.5', 'GPT 6.3 Astra', 'Grok 4.7'][i % 3]}));
-      msg(s, 'atlas', p.id, 'turno', `Arena: ${g.opciones.length} Runs con modelos distintos proponen en paralelo y a ciegas. Ninguno ve a los demás, y no verás qué modelo hizo cada propuesta hasta decidir.`);
-      return;
-    }
-    const ag = t === 'lluvia' ? 'nova' : t === 'investigacion' ? 'sonda' : cond;
-    const r = nuevoRun(s, ag, p.id);
-    msg(s, 'atlas', p.id, 'turno', `Turno para ${quien(ag)}: ${TECNICAS[t].toLowerCase()} sobre ${p.id}.`);
-    if (t === 'entrevista') { r.estado = 'esperando a la persona'; p.estado = 'esperando a la persona'; msg(s, ag, p.id, 'pregunta', g.pregunta); }
-    else p.estado = 'en curso';
+  /* ---------- la Mesa ---------- */
+  function abrirSala(s, p) {
+    const g = guion(s, p);
+    s.sala = {preg:p.id, modo:p.modo, cola:clon(g.beats), ronda:0, peticiones:[], esperando:null, palabra:null, interjeccionUsada:false};
+    p.estado = 'en la Mesa';
+    s.mesa.forEach(m => { if (disponible(m)) { m.estado = 'callado'; m.motivo = null; } });
+    msg(s, 'atlas', p.id, 'turno', `Abro ${p.id} en modo ${MODOS[p.modo].toLowerCase()}: «${p.titulo}».`);
   }
 
   function avanzar(s) {
     if (!['abierto', 'reabierto'].includes(s.refin.estado) || !s.refin.planConfirmado) return;
-    let cambio = true;
-    while (cambio) {
-      cambio = false;
-      for (const p of s.preguntas) {
-        if (p.estado !== 'propuesta' && p.estado !== 'bloqueada') continue;
-        const pend = p.deps.filter(d => !cerrada(P(s, d)));
-        if (pend.length) p.estado = 'bloqueada';
-        else { delegar(s, p); cambio = true; }
-      }
+    for (const p of s.preguntas) {
+      if (!['propuesta', 'bloqueada', 'en cola'].includes(p.estado)) continue;
+      const pend = p.deps.filter(d => !cerrada(P(s, d)));
+      if (pend.length) { p.estado = 'bloqueada'; continue; }
+      if (p.modo === 'investigacion') {
+        const g = guion(s, p), m = MB(s, g.a);
+        m.estado = 'investigando'; m.motivo = p.id; p.estado = 'investigando';
+        msg(s, 'atlas', p.id, 'turno', `${quien(g.a)} se ausenta de la Mesa para investigar ${p.id}. Vuelve con hechos; mientras tanto no puede tomar la palabra.`);
+      } else p.estado = 'en cola';
     }
-    const redactando = s.runs.some(r => r.preg === 'SPEC' && ACTIVOS.includes(r.estado));
-    if (s.preguntas.every(cerrada) && !redactando && s.spec.estado !== 'borrador') {
-      nuevoRun(s, s.wi.conduce, 'SPEC');
-      msg(s, 'atlas', 'SPEC', 'turno', `No quedan preguntas abiertas. Turno para ${quien(s.wi.conduce)}: redactar la Spec v${s.spec.version + 1}${s.spec.version ? ' y su impacto en las Tasks' : ' y proponer las Tasks'}.`);
+    if (!s.sala) { const sig = s.preguntas.find(p => p.estado === 'en cola'); if (sig) abrirSala(s, sig); }
+    if (!s.sala && s.preguntas.every(cerrada) && !s.redactando && s.spec.estado !== 'borrador') {
+      s.redactando = true;
+      const pon = MB(s, s.wi.ponente); pon.estado = 'redactando';
+      msg(s, 'atlas', 'SPEC', 'turno', `No quedan preguntas abiertas. ${quien(s.wi.ponente)}, como ponente, redacta la Spec v${s.spec.version + 1}${s.spec.version ? ' y su impacto en las Tasks' : ' y propone las Tasks'}. El resto de la Mesa la revisará.`);
     }
   }
 
-  function entregar(s, preg) {
-    if (preg === 'SPEC') return entregarSpec(s);
-    const p = P(s, preg), g = guion(s, p);
-    const act = s.runs.filter(r => r.preg === preg && r.estado === 'trabajando');
-    if (!act.length) {
-      const dud = s.runs.find(r => r.preg === preg && r.estado === 'dudoso');
-      return rechazo(s, dud ? `${nombre(dud.agente)} no puede entregar: su Run ${dud.id} está dudoso. Hay que recuperarlo o darlo por perdido.` : `Ningún agente está trabajando en ${preg}.`);
+  function siguienteEtiqueta(s) {
+    const sala = s.sala; if (!sala || sala.esperando) return null;
+    const b = sala.cola[0]; if (!b) return null;
+    switch (b.t) {
+      case 'palabra': return sala.peticiones.some(x => x.a === b.a) ? `Atlas concede la palabra a ${nombre(b.a)}` : `Atlas da la palabra a ${nombre(b.a)}`;
+      case 'pide': { const ns = []; for (const x of sala.cola) { if (x.t !== 'pide') break; ns.push(nombre(x.a)); } return `${ns.join(' y ')} pide${ns.length > 1 ? 'n' : ''} la palabra`; }
+      case 'deniega': return `Atlas deniega la palabra a ${nombre(b.a)}`;
+      case 'paralelo': return b.arena ? 'La Mesa propone en paralelo y a ciegas' : 'La Mesa responde en paralelo y a ciegas';
+      case 'ronda': return `Atlas abre la ronda ${b.n} de ${MAX_RONDAS}`;
+      case 'trabaja': return `${nombre(b.a)} ${b.x}`;
+      case 'artefacto': return `${nombre(b.a)} presenta el prototipo`;
+      case 'modo': return `Atlas propone pasar a ${MODOS[b.modo].toLowerCase()}`;
+      case 'preguntas': return 'Atlas reúne las preguntas de la Mesa';
+      case 'sintesis': return 'Atlas sintetiza';
     }
-    const cond = s.wi.conduce;
-    switch (p.tecnica) {
-      case 'lluvia':
-        act.forEach(r => r.estado = 'entregado');
-        msg(s, act[0].agente, preg, 'propuesta', `Alternativas: ${g.alternativas} Recomiendo: ${g.opciones.find(o => o.id === (g.recomendada || g.opciones[0].id)).texto}.`);
-        p.opciones = g.opciones; p.recomendada = g.recomendada || g.opciones[0].id; p.estado = 'por decidir';
+    return 'Siguiente';
+  }
+
+  function procesar(s, b, quienDa) {
+    const sala = s.sala, pid = sala.preg, p = P(s, pid);
+    switch (b.t) {
+      case 'ronda':
+        sala.ronda = b.n;
+        msg(s, 'atlas', pid, 'turno', `Ronda ${b.n} de ${MAX_RONDAS}.`);
         break;
-      case 'investigacion':
-        act.forEach(r => r.estado = 'entregado');
-        msg(s, 'sonda', preg, 'resultado', `${g.hecho || 'Hechos reunidos para decidir.'} Fuente: ${g.fuente || 'repositorio'}.`);
-        s.fuentes.push({preg, texto:g.fuente || 'repositorio'});
-        if (p.clase === 'hecho') {
-          p.estado = 'resuelta'; p.resolucion = {texto:g.hecho, por:'sonda', autoridad:'Hecho investigado, sin decisión', h:s.msgs[s.msgs.length - 1].h};
-        } else {
-          p.opciones = g.opciones; p.recomendada = g.recomendada || null; p.estado = 'por decidir';
-          msg(s, 'atlas', preg, 'evento', 'Es una pregunta de decisión: la investigación aporta hechos, pero decide una persona.');
-        }
+      case 'pide': {
+        const m = MB(s, b.a);
+        m.estado = 'pidió la palabra'; m.motivo = b.m;
+        sala.peticiones.push({a:b.a, m:b.m});
+        msg(s, b.a, pid, 'evento', `${nombre(b.a)} pide la palabra: «${b.m}».`);
         break;
-      case 'prototipo':
-        act.forEach(r => r.estado = 'entregado');
-        s.prototipos.push({preg, texto:g.artefacto});
-        msg(s, act[0].agente, preg, 'propuesta', `Prototipo «${g.artefacto}». Variantes: ${g.opciones.map(o => o.id + ') ' + o.texto).join(' · ')}. Recomiendo ${g.recomendada || g.opciones[0].id}.`);
-        p.opciones = g.opciones; p.recomendada = g.recomendada || g.opciones[0].id; p.estado = 'por decidir';
+      }
+      case 'palabra': {
+        const pet = sala.peticiones.find(x => x.a === b.a);
+        calla(s);
+        if (quienDa) msg(s, quienDa, pid, 'turno', `${nombre(quienDa)} da la palabra a ${nombre(b.a)}.`);
+        else msg(s, 'atlas', pid, 'turno', pet ? `Concedo la palabra a ${nombre(b.a)} («${pet.m}»).` : `Tiene la palabra ${quien(b.a)}.`);
+        sala.peticiones = sala.peticiones.filter(x => x.a !== b.a);
+        const m = MB(s, b.a); m.estado = 'tiene la palabra'; m.motivo = null; sala.palabra = b.a;
+        msg(s, b.a, pid, 'intervencion', b.x, b.to ? {to:b.to} : {});
         break;
-      case 'entrevista':
-        act.forEach(r => r.estado = 'entregado');
-        msg(s, act[0].agente, preg, 'propuesta', `Propuesta de resolución: ${g.propuesta}`);
-        p.opciones = [{id:'prop', texto:g.propuesta}]; p.recomendada = 'prop'; p.estado = 'por decidir';
+      }
+      case 'deniega': {
+        sala.peticiones = sala.peticiones.filter(x => x.a !== b.a);
+        const m = MB(s, b.a); m.estado = 'callado'; m.motivo = null;
+        msg(s, 'atlas', pid, 'turno', `Deniego la palabra a ${nombre(b.a)}: ${b.m}.`);
         break;
-      case 'arena':
-        act.forEach(r => r.estado = 'entregado');
-        g.opciones.forEach((o, i) => msg(s, 'anonimo', preg, 'propuesta', `Propuesta ${o.id}: ${o.texto}`, {revela:quien(cond) + ' · ' + (o.modelo || act[i % act.length].modelo)}));
-        msg(s, 'atlas', preg, 'evento', 'Llegaron todas las propuestas. Los autores siguen ocultos hasta que decidas.');
-        p.opciones = g.opciones.map(o => ({id:o.id, texto:o.texto})); p.recomendada = null; p.estado = 'por decidir';
+      }
+      case 'paralelo': {
+        calla(s);
+        msg(s, 'atlas', pid, 'turno', b.arena ? 'Arena: cada miembro de la Mesa propone en paralelo y a ciegas. No verás quién hizo cada propuesta hasta decidir.' : 'Pido posiciones en paralelo y a ciegas: nadie ve las de los demás hasta que llegan todas, para evitar el anclaje.');
+        if (b.arena) p.ciega = true;
+        Object.entries(b.x).forEach(([a, x]) => {
+          if (b.arena) msg(s, 'anonimo', pid, 'intervencion', `Propuesta ${b.etiquetas[a]}: ${x}`, {revela:a, ciego:true});
+          else msg(s, a, pid, 'intervencion', x, {ciego:true});
+        });
         break;
-      case 'debate': {
-        const pos = g.rondas[p.ronda - 1];
-        ['nova', 'trazo', 'sonda'].forEach(a => { if (act.some(r => r.agente === a)) msg(s, a, preg, 'propuesta', `Ronda ${p.ronda}: ${pos[a]}`); });
-        if (p.ronda < MAX_RONDAS) {
-          msg(s, 'atlas', preg, 'turno', `Síntesis de la ronda ${p.ronda}: ${g.sintesis[p.ronda - 1]} Abro la ronda ${p.ronda + 1} de ${MAX_RONDAS}.`);
-          p.ronda++;
-        } else {
-          act.forEach(r => r.estado = 'entregado');
-          msg(s, 'atlas', preg, 'turno', `Síntesis de la ronda ${p.ronda}: ${g.sintesis[p.ronda - 1]} Se agotan las ${MAX_RONDAS} rondas sin acuerdo: presento las alternativas y decide una persona.`);
-          p.opciones = g.opciones; p.recomendada = null; p.estado = 'por decidir'; p.sinAcuerdo = true;
-        }
+      }
+      case 'trabaja': {
+        const m = MB(s, b.a); m.estado = 'pensando'; m.motivo = b.x;
+        msg(s, 'atlas', pid, 'turno', `${nombre(b.a)} ${b.x}; la Mesa espera.`);
+        break;
+      }
+      case 'artefacto': {
+        const m = MB(s, b.a); m.estado = 'tiene la palabra'; m.motivo = null; sala.palabra = b.a;
+        const g = guion(s, p);
+        s.prototipos.push({preg:pid, texto:g.artefacto});
+        msg(s, b.a, pid, 'intervencion', b.x + ` Artefacto: ${g.artefacto}.`);
+        break;
+      }
+      case 'modo':
+        sala.esperando = {tipo:'modo', modo:b.modo, m:b.m, si:b.si, no:b.no};
+        msg(s, 'atlas', pid, 'turno', `Propongo pasar a ${MODOS[b.modo].toLowerCase()}: ${b.m} ¿Aceptas?`);
+        break;
+      case 'preguntas':
+        calla(s);
+        sala.esperando = {tipo:'preguntas', items:b.items};
+        msg(s, 'atlas', pid, 'ronda', `La Mesa tiene ${b.items.length} preguntas para ti. Responde en bloque.`, {items:b.items});
+        break;
+      case 'sintesis': {
+        calla(s);
+        s.mesa.forEach(m => { if (m.estado === 'pidió la palabra') { m.estado = 'callado'; m.motivo = null; } });
+        sala.peticiones = []; sala.palabra = null;
+        const g = guion(s, p);
+        p.opciones = clon(g.opciones); p.recomendada = b.rec; p.sinAcuerdo = !b.consenso; p.estado = 'por decidir';
+        sala.esperando = {tipo:'decision'};
+        const rec = b.rec ? p.opciones.find(o => o.id === b.rec).texto : null;
+        msg(s, 'atlas', pid, 'sintesis', b.consenso ? 'Propuesta de consenso de la Mesa. No es una decisión: decide una persona.' : 'Sin acuerdo en la Mesa. Decide una persona.',
+            {sint:{acuerdos:b.acuerdos, desacuerdos:b.desacuerdos, rec:rec || 'Sin recomendación común'}});
         break;
       }
     }
-    ok(s, `${preg}: entrega registrada.`);
-    avanzar(s);
-    return s;
   }
 
-  function entregarSpec(s) {
-    const r = s.runs.find(x => x.preg === 'SPEC' && x.estado === 'trabajando');
-    if (!r) {
-      const abiertas = s.preguntas.filter(p => !cerrada(p)).map(p => p.id);
-      return rechazo(s, abiertas.length ? `No se está redactando ninguna Spec: quedan preguntas abiertas (${abiertas.join(', ')}).` : 'No hay ninguna Spec en redacción.');
+  function siguiente(s) {
+    const sala = s.sala;
+    if (!sala) return rechazo(s, 'No hay ninguna pregunta en la Mesa.');
+    if (sala.esperando) {
+      const e = sala.esperando;
+      return rechazo(s, e.tipo === 'preguntas' ? 'Atlas espera tus respuestas a la ronda de preguntas.' : e.tipo === 'modo' ? `Atlas espera que aceptes o rechaces pasar a ${MODOS[e.modo].toLowerCase()}.` : 'La discusión terminó: falta la decisión de una persona.');
     }
-    r.estado = 'entregado';
-    s.spec.version++; s.spec.estado = 'borrador';
-    const e = esc(s);
-    if (s.spec.version === 1) {
-      s.spec.impactos = null;
-      msg(s, r.agente, 'SPEC', 'propuesta', `Spec v1 en borrador con ${s.preguntas.filter(p => p.estado === 'resuelta').length} decisiones y ${e.tasks.length} Tasks propuestas, cada una con criterios, dependencias y las decisiones en que se basa.`);
-    } else {
-      const re = Object.values(e.reapertura)[0];
-      s.spec.impactos = clon(re.impactos);
-      msg(s, r.agente, 'SPEC', 'propuesta', `Spec v${s.spec.version} en borrador. Impacto: ${Object.entries(re.impactos).map(([k, v]) => `${k} ${v.tipo}`).join(' · ')}.`);
-    }
-    ok(s, `La Spec v${s.spec.version} está lista para revisar.`);
+    const b = sala.cola[0];
+    if (!b) return rechazo(s, 'No queda nada en la discusión.');
+    if (b.a && MB(s, b.a).estado === 'desconectado') return rechazo(s, `${nombre(b.a)} no tiene conexión y le toca intervenir: la Mesa espera a que se recupere su Run o se dé por perdido.`);
+    if (b.t === 'pide') { while (s.sala.cola[0] && s.sala.cola[0].t === 'pide' && MB(s, s.sala.cola[0].a).estado !== 'desconectado') procesar(s, s.sala.cola.shift()); }
+    else { sala.cola.shift(); procesar(s, b); }
+    ok(s, 'Atlas modera el siguiente paso.');
     return s;
   }
 
@@ -428,11 +520,11 @@ const Modelo = (() => {
       return rechazo(s, abiertas.length ? `No hay Spec que aprobar: quedan preguntas abiertas (${abiertas.join(', ')}). La Spec se redacta cuando el mapa queda despejado.` : 'No hay un borrador de Spec que aprobar.');
     }
     const e = esc(s), v = s.spec.version;
-    s.spec.estado = 'aprobada'; s.spec.vigente = v; s.spec.versiones.push({v, por, h:null});
+    s.spec.estado = 'aprobada'; s.spec.vigente = v; s.spec.versiones.push({v, por});
     if (v === 1) {
       s.tasks = e.tasks.map((t, i) => Object.assign(clon(t), {estado:'Sin autorizar', issue:'#' + (e.issueBase + 1 + i), commits:[], builds:0, prev:null, nota:null}));
       msg(s, por, 'SPEC', 'decision', `Apruebo la Spec v1. Se crean ${s.tasks.length} Tasks sin autorizar. Aprobar la Spec no autoriza ninguna.`);
-      s.github = [`Issue padre ${e.issuePadre}: Spec v1 con la sección «Decisiones» (${s.preguntas.filter(p => p.estado === 'resuelta').map(p => p.id).join(', ')}), cada una con su enlace a ESF.`,
+      s.github = [`Issue padre ${e.issuePadre}: Spec v1 con la sección «Decisiones» (${s.preguntas.filter(p => p.estado === 'resuelta').map(p => p.id).join(', ')}), cada una con su síntesis y su enlace a ESF.`,
                   `Sub-issues ${s.tasks.map(t => t.issue).join(', ')}: una por Task, con bloqueos nativos.`];
       s.wi.etapa = 'Planificación';
     } else {
@@ -452,7 +544,7 @@ const Modelo = (() => {
           s.github.push(`${t.issue}: se cierra como no planificada, con el motivo.`);
         } else if (t.estado === 'Pausada · premisa') {
           t.estado = t.prev; t.prev = null;
-          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'trabajando'; });
+          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'activo'; });
           notas.push(`${t.id} se reanuda`);
         }
       });
@@ -461,7 +553,9 @@ const Modelo = (() => {
       s.wi.etapa = s.wi.etapaPrevia || 'Planificación';
     }
     s.refin.estado = 'cerrado';
-    ok(s, `Spec v${v} aprobada por ${nombre(por)}. Las Tasks esperan su propia Autorización.`);
+    s.mesa.forEach(m => { m.estado = 'fuera de sesión'; m.motivo = null; });
+    s.runs.filter(r => r.etapa === 'Refinamiento' && r.estado === 'activo').forEach(r => { r.estado = 'terminado'; });
+    ok(s, `Spec v${v} aprobada por ${nombre(por)}. La Mesa se levanta y las Tasks esperan su propia Autorización.`);
     return s;
   }
 
@@ -471,92 +565,163 @@ const Modelo = (() => {
     switch (a.type) {
       case 'ABRIR_REFINAMIENTO': {
         if (s.refin.estado !== 'sin abrir') return rechazo(s, 'El Refinamiento ya está abierto.');
-        if (s.wi.ruta === 'Directa') return rechazo(s, 'La Ruta directa no tiene Refinamiento: pasa a Planificación.');
         const err = exigirGestor(s, por, 'abrir el Refinamiento'); if (err) return rechazo(s, err);
+        const e = esc(s);
         s.refin.estado = 'abierto'; s.refin.abiertoPor = por; s.wi.etapa = 'Refinamiento';
-        msg(s, por, 'WI', 'decision', `Abro el Refinamiento de ${s.wi.id}. Ruta: ${s.wi.ruta}; conduce ${quien(s.wi.conduce)}.`);
+        s.mesa = e.mesa.map(id => ({id, ponente:id === s.wi.ponente, estado:'propuesto', motivo:null}));
         s.preguntas.forEach(p => { p.estado = 'propuesta'; });
-        msg(s, 'atlas', 'WI', 'propuesta', `Propongo el mapa: destino «${s.destino}» y ${s.preguntas.length} preguntas: ${s.preguntas.map(p => `${p.id} ${TECNICAS[p.tecnica]}${p.deps.length ? ' (tras ' + p.deps.join(', ') + ')' : ''}`).join(' · ')}. Confirma o cambia las técnicas.`);
-        ok(s, 'Refinamiento abierto. Atlas propone el mapa y las técnicas; falta confirmarlas.');
+        msg(s, por, 'WI', 'decision', `Abro el Refinamiento de ${s.wi.id}. Ruta: ${s.wi.ruta}.`);
+        msg(s, 'atlas', 'WI', 'turno', `Propongo la Mesa: ${e.mesa.map(id => quien(id) + (id === s.wi.ponente ? ', ponente' : '')).join(' · ')}. Y el mapa: destino «${s.destino}» y ${s.preguntas.length} preguntas: ${s.preguntas.map(p => `${p.id} en modo ${MODOS[p.modo].toLowerCase()}${p.deps.length ? ' (tras ' + p.deps.join(', ') + ')' : ''}`).join(' · ')}. Confirma la Mesa y el mapa.`);
+        ok(s, 'Refinamiento abierto. Atlas propone la Mesa y el mapa.');
         return s;
       }
-      case 'CAMBIAR_TECNICA': {
-        const err = exigirGestor(s, por, 'cambiar la técnica'); if (err) return rechazo(s, err);
+      case 'CAMBIAR_MODO': {
+        const err = exigirGestor(s, por, 'cambiar el modo'); if (err) return rechazo(s, err);
         const p = P(s, a.preg);
-        if (s.refin.estado === 'sin abrir') return rechazo(s, 'Las técnicas se proponen al abrir el Refinamiento.');
-        if (s.refin.planConfirmado && !['propuesta', 'bloqueada'].includes(p.estado)) return rechazo(s, `${p.id} ya está en marcha con ${TECNICAS[p.tecnica]}. En este prototipo solo se cambia la técnica antes de empezar.`);
-        if (a.tecnica === p.tecnica) return s;
-        msg(s, por, p.id, 'decision', `Cambio la técnica de ${p.id}: ${TECNICAS[p.tecnica]} → ${TECNICAS[a.tecnica]}.`);
-        p.tecnica = a.tecnica;
-        ok(s, `${p.id} usará ${TECNICAS[a.tecnica]}.`);
-        avanzar(s);
+        if (s.refin.estado === 'sin abrir') return rechazo(s, 'Los modos se proponen al abrir el Refinamiento.');
+        if (!['propuesta', 'bloqueada', 'en cola'].includes(p.estado)) return rechazo(s, `${p.id} ya empezó. Durante la discusión, el cambio de modo lo propone Atlas y lo aceptas tú.`);
+        if (a.modo === p.modo) return s;
+        if ((a.modo === 'investigacion') !== (p.modo === 'investigacion')) return rechazo(s, 'Una pregunta de hecho se investiga y una de decisión se discute: el prototipo no permite cruzarlas.');
+        msg(s, por, p.id, 'decision', `Cambio el modo de ${p.id}: ${MODOS[p.modo]} → ${MODOS[a.modo]}.`);
+        p.modo = a.modo;
+        ok(s, `${p.id} se discutirá en modo ${MODOS[a.modo].toLowerCase()} (en este prototipo, con el guion original).`);
         return s;
       }
       case 'CONFIRMAR_PLAN': {
         if (s.refin.estado === 'sin abrir') return rechazo(s, 'Primero hay que abrir el Refinamiento.');
-        if (s.refin.planConfirmado) return rechazo(s, 'El plan ya está confirmado.');
-        const err = exigirGestor(s, por, 'confirmar el plan'); if (err) return rechazo(s, err);
+        if (s.refin.planConfirmado) return rechazo(s, 'La Mesa y el mapa ya están confirmados.');
+        const err = exigirGestor(s, por, 'confirmar la Mesa y el mapa'); if (err) return rechazo(s, err);
         s.refin.planConfirmado = true;
-        msg(s, por, 'WI', 'decision', 'Confirmo el mapa y las técnicas.');
+        s.mesa.forEach(m => { m.estado = 'callado'; m.run = nuevoRun(s, m.id).id; });
+        msg(s, por, 'WI', 'decision', 'Confirmo la Mesa y el mapa.');
+        msg(s, 'atlas', 'WI', 'evento', `Cada miembro de la Mesa tiene un Run para toda la sesión: ${s.mesa.map(m => `${nombre(m.id)} ${m.run}`).join(' · ')}. En cada Turno reciben lo dicho desde su intervención anterior.`);
         avanzar(s);
-        ok(s, 'Plan confirmado. Atlas delega las preguntas sin dependencias pendientes.');
+        ok(s, 'La Mesa se sienta. Atlas abre la primera pregunta.');
         return s;
       }
-      case 'ENTREGAR': return entregar(s, a.preg);
-      case 'CONVERGEN': {
-        const p = P(s, a.preg);
-        if (p.tecnica !== 'debate' || p.estado !== 'en curso') return rechazo(s, 'Solo un debate en curso puede converger.');
-        const g = guion(s, p);
-        s.runs.filter(r => r.preg === p.id && r.estado === 'trabajando').forEach(r => r.estado = 'entregado');
-        msg(s, 'atlas', p.id, 'consenso', `Propuesta de consenso de los agentes en la ronda ${p.ronda}: ${g.consenso}. No es una decisión: necesita que una persona la confirme.`);
-        p.opciones = [{id:'cons', texto:g.consenso}].concat(g.opciones.filter(o => o.texto !== g.consenso));
-        p.recomendada = 'cons'; p.estado = 'por decidir';
-        ok(s, 'Los agentes convergen. La propuesta de consenso no cierra la pregunta.');
+      case 'SIGUIENTE': return siguiente(s);
+      case 'ACEPTAR_MODO': case 'RECHAZAR_MODO': {
+        const err = exigirGestor(s, por, 'decidir el cambio de modo'); if (err) return rechazo(s, err);
+        const e = s.sala && s.sala.esperando;
+        if (!e || e.tipo !== 'modo') return rechazo(s, 'Atlas no ha propuesto ningún cambio de modo.');
+        const acepta = a.type === 'ACEPTAR_MODO';
+        s.sala.cola = clon(acepta ? e.si : e.no).concat(s.sala.cola);
+        if (acepta) s.sala.modo = e.modo;
+        s.sala.esperando = null;
+        msg(s, por, s.sala.preg, 'decision', acepta ? `Acepto pasar a ${MODOS[e.modo].toLowerCase()}.` : `No hace falta ${MODOS[e.modo].toLowerCase()}: sintetiza.`);
+        ok(s, acepta ? `La pregunta sigue en modo ${MODOS[e.modo].toLowerCase()}, con un máximo de ${MAX_RONDAS} rondas.` : 'Atlas sintetiza sin debate.');
         return s;
       }
-      case 'RESPONDER': {
-        const p = P(s, a.preg);
-        const err = exigirPersona(s, por, 'responder la entrevista'); if (err) return rechazo(s, err);
-        if (!['Gestor', 'Colaborador'].includes(rolDe(s, por))) return rechazo(s, `${nombre(por)} tiene el rol Lector en ${s.project.nombre}: solo consulta.`);
-        if (p.estado !== 'esperando a la persona') return rechazo(s, `${p.id} no espera ninguna respuesta.`);
-        const g = guion(s, p);
-        msg(s, por, p.id, 'respuesta', a.texto || g.respuesta);
-        p.respuestas.push(a.texto || g.respuesta);
-        s.runs.filter(r => r.preg === p.id && r.estado === 'esperando a la persona').forEach(r => r.estado = 'trabajando');
-        p.estado = 'en curso';
-        ok(s, `Respuesta registrada en ${p.id}.`);
+      case 'RESPONDER_RONDA': {
+        const err = exigirParticipante(s, por, 'responder la ronda'); if (err) return rechazo(s, err);
+        const e = s.sala && s.sala.esperando;
+        if (!e || e.tipo !== 'preguntas') return rechazo(s, 'La Mesa no te ha hecho ninguna pregunta pendiente.');
+        const p = P(s, s.sala.preg);
+        msg(s, por, p.id, 'respuesta', e.items.map((it, i) => `${i + 1}. ${it.r}`).join(' '));
+        e.items.forEach(it => p.respuestas.push(it.r));
+        s.sala.esperando = null;
+        ok(s, 'Respuestas registradas. La Mesa continúa.');
         return s;
       }
-      case 'COMENTAR': {
-        const r = rolDe(s, por);
-        if (!r || r === 'Lector') return rechazo(s, `${nombre(por)} tiene el rol Lector en ${s.project.nombre}: solo consulta.`);
-        if (esPersona(por) && s.app === 'cerrada' && por === 'carlos') return rechazo(s, 'La app de Carlos está cerrada.');
-        msg(s, por, a.preg, 'comentario', a.texto);
-        ok(s, 'Comentario añadido. No cambia el estado de la pregunta.');
+      case 'INTERVENIR': {
+        const err = exigirParticipante(s, por, 'intervenir'); if (err) return rechazo(s, err);
+        if (!s.sala) return rechazo(s, 'No hay ninguna discusión abierta en la Mesa.');
+        const p = P(s, s.sala.preg), g = guion(s, p);
+        const ij = g.interjeccion && (!a.a || a.a === g.interjeccion.a) && !s.sala.interjeccionUsada ? g.interjeccion : null;
+        const dest = a.a || (ij ? ij.a : s.wi.ponente);
+        const m = MB(s, dest);
+        if (!m) return rechazo(s, `${nombre(dest)} no está en la Mesa.`);
+        if (!disponible(m)) return rechazo(s, `${nombre(dest)} está ${m.estado}${m.motivo ? ' (' + m.motivo + ')' : ''}: responderá cuando vuelva.`);
+        if (ij) s.sala.interjeccionUsada = true;
+        msg(s, por, p.id, 'comentario', ij ? ij.texto : `@${nombre(dest)}, ¿qué opinas de lo último?`);
+        msg(s, 'atlas', p.id, 'turno', `Pauso la discusión: ${a.a ? 'responde' : 'sin mención, responde quien considero más pertinente:'} ${nombre(dest)}.`);
+        msg(s, dest, p.id, 'intervencion', ij ? ij.respuesta : 'Nada que añadir a lo dicho.', {to:por});
+        const pend = s.sala.peticiones.map(x => nombre(x.a));
+        msg(s, 'atlas', p.id, 'turno', `Retomo la discusión.${pend.length ? ' Tenían pedida la palabra: ' + pend.join(', ') + '.' : ''}`);
+        ok(s, `${nombre(por)} interviene sin pedir la palabra.`);
+        return s;
+      }
+      case 'DAR_PALABRA': {
+        const err = exigirParticipante(s, por, 'dar la palabra'); if (err) return rechazo(s, err);
+        if (!s.sala) return rechazo(s, 'No hay ninguna discusión abierta en la Mesa.');
+        const m = MB(s, a.a);
+        if (!disponible(m)) return rechazo(s, `${nombre(a.a)} está ${m.estado}${m.motivo ? ' (' + m.motivo + ')' : ''}: no puede tomar la palabra.`);
+        const i = s.sala.cola.findIndex(b => b.t === 'palabra' && b.a === a.a);
+        if (i >= 0 && !(s.sala.esperando && s.sala.esperando.tipo === 'preguntas')) {
+          const b = s.sala.cola.splice(i, 1)[0];
+          s.sala.cola = s.sala.cola.filter((x, j) => !(x.t === 'pide' && x.a === a.a && j < i));
+          procesar(s, b, por);
+        } else {
+          calla(s);
+          msg(s, por, s.sala.preg, 'turno', `${nombre(por)} da la palabra a ${nombre(a.a)}.`);
+          m.estado = 'tiene la palabra';
+          msg(s, a.a, s.sala.preg, 'intervencion', 'Nada que añadir a lo dicho.');
+        }
+        ok(s, `${nombre(por)} da la palabra a ${nombre(a.a)}.`);
+        return s;
+      }
+      case 'DENEGAR': {
+        const err = exigirGestor(s, por, 'denegar la palabra'); if (err) return rechazo(s, err);
+        if (!s.sala || !s.sala.peticiones.some(x => x.a === a.a)) return rechazo(s, `${nombre(a.a)} no ha pedido la palabra.`);
+        s.sala.peticiones = s.sala.peticiones.filter(x => x.a !== a.a);
+        const i = s.sala.cola.findIndex(b => b.t === 'palabra' && b.a === a.a);
+        if (i >= 0) s.sala.cola.splice(i, 1);
+        const m = MB(s, a.a); m.estado = 'callado'; m.motivo = null;
+        msg(s, por, s.sala.preg, 'turno', `${nombre(por)} deniega la palabra a ${nombre(a.a)}.`);
+        ok(s, `${nombre(a.a)} no interviene.`);
+        return s;
+      }
+      case 'CERRAR_DISCUSION': {
+        const err = exigirGestor(s, por, 'cerrar la discusión'); if (err) return rechazo(s, err);
+        const sala = s.sala; if (!sala) return rechazo(s, 'No hay ninguna discusión abierta.');
+        if (sala.esperando && sala.esperando.tipo === 'decision') return rechazo(s, 'La discusión ya terminó: falta decidir.');
+        if (sala.esperando && sala.esperando.tipo === 'preguntas') return rechazo(s, 'La Mesa espera tus respuestas: responde o declara la pregunta fuera de alcance.');
+        let sint = null;
+        if (sala.esperando && sala.esperando.tipo === 'modo') sint = sala.esperando.no.find(b => b.t === 'sintesis');
+        sint = sint || [...sala.cola].reverse().find(b => b.t === 'sintesis') ||
+               (sala.cola.find(b => b.t === 'modo') || {no:[]}).no.find(b => b.t === 'sintesis');
+        msg(s, por, sala.preg, 'decision', 'Cierro la discusión: Atlas, sintetiza con lo dicho.');
+        sala.cola = []; sala.esperando = null;
+        procesar(s, sint);
+        ok(s, 'Discusión cerrada. Atlas sintetiza con lo dicho hasta ahora.');
         return s;
       }
       case 'RESOLVER': {
         const p = P(s, a.preg);
-        if (!esPersona(por)) return rechazo(s, `${quien(por)} no puede resolver ${p.id}: las decisiones del Refinamiento son siempre de una persona, también con Autoridad delegada. Puede proponer o sintetizar.`);
+        if (!esPersona(por)) return rechazo(s, `${quien(por)} no puede resolver ${p.id}: las decisiones del Refinamiento son siempre de una persona, también tras un consenso de la Mesa.`);
         const err = exigirGestor(s, por, `resolver ${p.id}`); if (err) return rechazo(s, err);
         if (p.estado === 'resuelta') return rechazo(s, `${p.id} ya se resolvió (${nombre(p.resolucion.por)}, ${p.resolucion.h}). Solo vale la primera decisión.`);
-        if (p.estado === 'fuera de alcance') return rechazo(s, `${p.id} está fuera de alcance.`);
-        if (!p.opciones) return rechazo(s, `${p.id} todavía no tiene propuestas que decidir.`);
+        if (p.estado !== 'por decidir') return rechazo(s, `${p.id} aún no tiene síntesis. Si ya has oído bastante, cierra la discusión y Atlas sintetiza.`);
         const o = p.opciones.find(x => x.id === (a.opcion || p.recomendada || p.opciones[0].id));
         if (!o) return rechazo(s, `${p.id} no tiene la opción «${a.opcion}».`);
-        s.runs.filter(r => r.preg === p.id && ['trabajando', 'esperando a la persona'].includes(r.estado)).forEach(r => r.estado = 'entregado');
         msg(s, por, p.id, 'decision', `Decisión ${p.id}: ${o.texto}.`);
         p.estado = 'resuelta'; p.resolucion = {texto:o.texto, por, autoridad:'Gestor', h:s.msgs[s.msgs.length - 1].h};
         if (p.ciega) {
           p.ciega = false;
-          msg(s, 'atlas', p.id, 'evento', `Se revelan los autores de la Arena: ${s.msgs.filter(m => m.preg === p.id && m.revela).map(m => m.texto.split(':')[0] + ' = ' + m.revela).join(' · ')}.`);
+          msg(s, 'atlas', p.id, 'evento', `Se revelan los autores de la Arena: ${s.msgs.filter(m => m.preg === p.id && m.revela).map(m => m.texto.split(':')[0] + ' = ' + quien(m.revela) + ', ' + MIEMBROS[m.revela].modelo).join(' · ')}.`);
         }
         const g = guion(s, p);
         if (g.fuera && g.fuera.siOpcion === o.id && !s.fuera.some(f => f.texto === g.fuera.texto)) {
           s.fuera.push({texto:g.fuera.texto, motivo:g.fuera.motivo, desde:p.id, solicitud:null});
-          msg(s, s.wi.conduce, p.id, 'propuesta', `Llevo «${g.fuera.texto}» a Fuera de alcance: ${g.fuera.motivo}.`);
+          msg(s, 'atlas', p.id, 'evento', `«${g.fuera.texto}» pasa a Fuera de alcance: ${g.fuera.motivo}.`);
         }
+        if (s.sala && s.sala.preg === p.id) s.sala = null;
+        calla(s);
         ok(s, `${p.id} resuelta por ${nombre(por)}.`);
+        avanzar(s);
+        return s;
+      }
+      case 'VOLVER': {
+        const p = P(s, a.preg);
+        if (p.estado !== 'investigando') return rechazo(s, `Nadie está investigando ${p.id}.`);
+        const g = guion(s, p), m = MB(s, g.a);
+        if (m.estado === 'desconectado') return rechazo(s, `${nombre(g.a)} no tiene conexión.`);
+        m.estado = 'callado'; m.motivo = null;
+        msg(s, g.a, p.id, 'resultado', `${g.hecho} Fuente: ${g.fuente}.`);
+        s.fuentes.push({preg:p.id, texto:g.fuente});
+        p.estado = 'resuelta'; p.resolucion = {texto:g.hecho, por:g.a, autoridad:'Hecho investigado, sin decisión', h:s.msgs[s.msgs.length - 1].h};
+        msg(s, 'atlas', s.sala ? s.sala.preg : p.id, 'evento', `${nombre(g.a)} vuelve a la Mesa con ${p.id} resuelta: es un hecho, no una decisión.`);
+        ok(s, `${p.id} resuelta por Investigación.`);
         avanzar(s);
         return s;
       }
@@ -564,21 +729,43 @@ const Modelo = (() => {
         const p = P(s, a.preg);
         const err = exigirGestor(s, por, 'declarar algo fuera de alcance'); if (err) return rechazo(s, err);
         if (cerrada(p)) return rechazo(s, `${p.id} ya está cerrada.`);
-        s.runs.filter(r => r.preg === p.id && ACTIVOS.includes(r.estado)).forEach(r => r.estado = 'cancelado');
+        if (p.estado === 'investigando') { const m = MB(s, guion(s, p).a); m.estado = 'callado'; m.motivo = null; }
         p.estado = 'fuera de alcance';
         s.fuera.push({texto:p.titulo, motivo:`lo decidió ${nombre(por)}`, desde:p.id, solicitud:null});
         msg(s, por, p.id, 'decision', `${p.id} queda fuera del alcance de ${s.wi.id}.`);
+        if (s.sala && s.sala.preg === p.id) { s.sala = null; calla(s); }
         ok(s, `${p.id} fuera de alcance. Puede originar una Solicitud relacionada.`);
         avanzar(s);
         return s;
       }
       case 'CREAR_SOLICITUD': {
-        const err = exigirPersona(s, por, 'crear una Solicitud'); if (err) return rechazo(s, err);
+        const err = exigirParticipante(s, por, 'crear una Solicitud'); if (err) return rechazo(s, err);
         const f = s.fuera[a.i];
         if (f.solicitud) return rechazo(s, `Ya existe la Solicitud ${f.solicitud}; no se crea otra.`);
         f.solicitud = 'S-' + (++s.seq.solicitud);
         msg(s, por, 'WI', 'evento', `Solicitud ${f.solicitud} «${f.texto}», relacionada con ${s.wi.id}. Entra al triage; no se autoriza nada.`);
         ok(s, `Solicitud ${f.solicitud} creada en el triage.`);
+        return s;
+      }
+      case 'ENTREGAR_SPEC': {
+        if (!s.redactando) {
+          const abiertas = s.preguntas.filter(p => !cerrada(p)).map(p => p.id);
+          return rechazo(s, abiertas.length ? `Nadie redacta la Spec: quedan preguntas abiertas (${abiertas.join(', ')}).` : 'Nadie está redactando la Spec.');
+        }
+        const pon = MB(s, s.wi.ponente);
+        if (pon.estado === 'desconectado') return rechazo(s, `${nombre(pon.id)} no tiene conexión.`);
+        s.redactando = false; pon.estado = 'callado';
+        s.spec.version++; s.spec.estado = 'borrador';
+        const e = esc(s);
+        if (s.spec.version === 1) {
+          s.spec.impactos = null;
+          msg(s, pon.id, 'SPEC', 'intervencion', `Spec v1 en borrador con ${s.preguntas.filter(p => p.estado === 'resuelta').length} decisiones y ${e.tasks.length} Tasks propuestas, cada una con criterios, dependencias y las decisiones en que se basa.`);
+        } else {
+          const re = Object.values(e.reapertura)[0];
+          s.spec.impactos = clon(re.impactos);
+          msg(s, pon.id, 'SPEC', 'intervencion', `Spec v${s.spec.version} en borrador. Impacto: ${Object.entries(re.impactos).map(([k, v]) => `${k} ${v.tipo}`).join(' · ')}.`);
+        }
+        ok(s, `La Spec v${s.spec.version} está lista para revisar.`);
         return s;
       }
       case 'APROBAR_SPEC': return aprobarSpec(s, por);
@@ -604,29 +791,29 @@ const Modelo = (() => {
         const pend = t.deps.filter(d => !['Verificada', 'Integrada'].includes(T(s, d).estado));
         if (pend.length) return rechazo(s, `${t.id} espera a ${pend.join(', ')}: una dependencia pendiente impide empezar.`);
         t.builds++; t.estado = 'En Build';
-        const r = nuevoRun(s, 'clef', null, {task:t.id, etapa:'Implementación', nombre:`Build ${t.builds}`});
+        const r = nuevoRun(s, 'clef', {task:t.id, etapa:'Implementación', nombre:`Build ${t.builds}`});
         const sha = t.builds === 1 ? '3f9a2b1' : 'b71c0d4';
         t.commits.push(sha);
-        msg(s, 'atlas', 'WI', 'evento', `Clef empieza Build ${t.builds} de ${t.id} (Run ${r.id}) con la Spec v${s.spec.vigente}. Primer commit ${sha} en la rama de integración.`);
+        msg(s, 'atlas', 'WI', 'evento', `Clef empieza Build ${t.builds} de ${t.id} (Run ${r.id}) con la Spec v${s.spec.vigente}. Commit ${sha} en la rama de integración.`);
         ok(s, `${t.id} en Build.`);
         return s;
       }
-      case 'REVISOR_DISENO': return rechazo(s, `Lumen no puede devolver ${a.task} por el diseño: una Devolución compara el cambio con la Spec aprobada. Si el diseño es lo que falla, se marca «Premisa invalidada» sobre la decisión, y lo resuelve un Gestor.`);
+      case 'REVISOR_DISENO': return rechazo(s, `Lumen no puede devolver ${a.task} por el diseño: una Devolución compara el cambio con la Spec aprobada. Si lo que falla es el diseño, se marca «Premisa invalidada» sobre la decisión y lo resuelve un Gestor.`);
       case 'MARCAR_PREMISA': {
         const p = P(s, a.preg);
         const r = rolDe(s, por);
         if (!r || r === 'Lector') return rechazo(s, `${nombre(por)} tiene el rol Lector en ${s.project.nombre}: solo consulta.`);
-        if (s.refin.estado !== 'cerrado' || !s.tasks.length) return rechazo(s, 'Antes de crear las Tasks no hace falta: basta con reabrir la pregunta dentro del Refinamiento.');
+        if (s.refin.estado !== 'cerrado' || !s.tasks.length) return rechazo(s, 'Antes de crear las Tasks no hace falta: se reabre la pregunta dentro del Refinamiento.');
         if (p.estado !== 'resuelta') return rechazo(s, `${p.id} no tiene una decisión vigente.`);
         if (asuntoAbierto(s, 'premisa')) return rechazo(s, 'Ya hay un Asunto de premisa invalidada abierto.');
         const afect = s.tasks.filter(t => t.decisiones.includes(p.id) && !['Cancelada', 'Integrada'].includes(t.estado));
         afect.forEach(t => {
           t.prev = t.estado; t.estado = 'Pausada · premisa';
-          s.runs.filter(x => x.task === t.id && x.estado === 'trabajando').forEach(x => { x.estado = 'pausado'; });
+          s.runs.filter(x => x.task === t.id && x.estado === 'activo').forEach(x => { x.estado = 'pausado'; });
         });
         const siguen = s.tasks.filter(t => !afect.includes(t) && t.estado !== 'Cancelada');
         msg(s, por, p.id, 'bloqueo', `Premisa invalidada en ${p.id} («${p.resolucion.texto}»): ${a.motivo}`);
-        msg(s, 'atlas', p.id, 'evento', `Pauso ${afect.map(t => t.id).join(', ') || 'ninguna Task'} porque dependen de ${p.id}. ${siguen.length ? 'Siguen ' + siguen.map(t => `${t.id} (${t.estado})`).join(', ') + '.' : ''}`);
+        msg(s, 'atlas', p.id, 'evento', `Pauso ${afect.map(t => t.id).join(', ') || 'ninguna Task'} porque dependen de ${p.id}.${siguen.length ? ' Siguen ' + siguen.map(t => `${t.id} (${t.estado})`).join(', ') + '.' : ''}`);
         nuevoAsunto(s, {tipo:'premisa', preg:p.id, texto:`Premisa invalidada en ${p.id}: ${a.motivo}`, opciones:['Reabrir el Refinamiento', 'Descartar con motivo']});
         ok(s, `Asunto abierto. ${afect.length} Tasks pausadas; las demás siguen.`);
         return s;
@@ -638,10 +825,12 @@ const Modelo = (() => {
         const p = P(s, as.preg);
         p.anteriores.push(p.resolucion); p.resolucion = null; p.reabierta = true; p.opciones = null; p.recomendada = null; p.sinAcuerdo = false;
         const re = esc(s).reapertura && esc(s).reapertura[p.id];
-        if (re) p.tecnica = re.tecnica;
+        if (re) p.modo = re.modo;
         p.estado = 'propuesta';
         s.refin.estado = 'reabierto'; s.wi.etapaPrevia = s.wi.etapa; s.wi.etapa = 'Refinamiento reabierto';
+        s.mesa.forEach(m => { m.estado = 'callado'; m.motivo = null; m.run = nuevoRun(s, m.id).id; });
         msg(s, por, p.id, 'decision', `Reabro el Refinamiento sobre ${p.id}. Las Tasks pausadas siguen así hasta aprobar la Spec v${s.spec.version + 1}.`);
+        msg(s, 'atlas', p.id, 'evento', `La Mesa vuelve a sentarse con Runs nuevos (${s.mesa.map(m => nombre(m.id) + ' ' + m.run).join(' · ')}). Su Encargo incluye las decisiones vigentes y la premisa invalidada, no las transcripciones de la sesión anterior.`);
         avanzar(s);
         ok(s, `Refinamiento reabierto en ${p.id}.`);
         return s;
@@ -652,7 +841,7 @@ const Modelo = (() => {
         as.estado = 'resuelto'; as.resolucion = `Descartada · ${nombre(por)}`;
         s.tasks.filter(t => t.estado === 'Pausada · premisa').forEach(t => {
           t.estado = t.prev; t.prev = null;
-          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'trabajando'; });
+          s.runs.filter(r => r.task === t.id && r.estado === 'pausado').forEach(r => { r.estado = 'activo'; });
         });
         msg(s, por, as.preg, 'decision', `Descarto la premisa invalidada: ${a.motivo || 'la decisión sigue siendo válida'}. Se reanudan las Tasks pausadas.`);
         ok(s, 'Premisa descartada. Las Tasks continúan.');
@@ -661,55 +850,54 @@ const Modelo = (() => {
       case 'CERRAR_APP':
         if (s.app === 'cerrada') return rechazo(s, 'La app ya está cerrada.');
         s.app = 'cerrada'; s.vistoHasta = s.msgs.length;
-        ok(s, 'Carlos cierra la app. Los Runs siguen en T3 y el estado queda en ESF.');
+        ok(s, 'Carlos cierra la app. Los Runs de la Mesa siguen en T3 y el estado queda en ESF.');
         return s;
       case 'ABRIR_APP': {
         if (s.app === 'abierta') return rechazo(s, 'La app ya está abierta.');
         s.app = 'abierta';
         const nuevos = s.msgs.slice(s.vistoHasta).filter(m => m.tipo !== 'turno');
-        s.aviso = {tipo:'info', texto:`Mientras no estabas: ${nuevos.length ? nuevos.map(m => `${nombre(m.autor)} en ${m.preg}`).join(' · ') : 'nada nuevo'}. Debe actuar: ${debeActuar(s).map(d => d.quien + ', ' + d.texto).join(' · ') || 'nadie'}.`};
+        s.aviso = {tipo:'info', texto:`Mientras no estabas: ${nuevos.length ? nuevos.map(m => `${nombre(m.autor)} en ${m.preg}`).join(' · ') : 'nada nuevo'}. Debe actuar: ${debeActuar(s).filter(d => d.humano).map(d => d.quien + ', ' + d.texto).join(' · ') || 'nadie'}.`};
         s.nuevosDesde = s.vistoHasta;
         return s;
       }
       case 'DESCONECTAR': {
-        const r = s.runs.find(x => (!a.preg || x.preg === a.preg) && ['trabajando', 'esperando a la persona'].includes(x.estado) && x.etapa === 'Refinamiento');
-        if (!r) return rechazo(s, 'No hay ningún Run del Refinamiento activo que pueda desconectarse.');
-        r.prevEstado = r.estado; r.estado = 'dudoso';
-        msg(s, 'atlas', r.preg, 'evento', `${nombre(r.agente)} se desconectó (Run ${r.id}, ${r.et}). Conservo la Asignación y no lanzo sustituto mientras el Run siga dudoso.`);
-        nuevoAsunto(s, {tipo:'dudoso', run:r.id, preg:r.preg, texto:`Run dudoso: ${nombre(r.agente)} en ${r.preg}`, opciones:['Recuperar en el mismo Run', 'Dar por perdido']});
+        const m = MB(s, a.a);
+        if (!m || ['desconectado', 'fuera de sesión', 'propuesto'].includes(m.estado)) return rechazo(s, 'Ese miembro no está activo en la Mesa.');
+        m.prev = m.estado; m.prevMotivo = m.motivo; m.estado = 'desconectado';
+        const r = runDe(s, m.id); r.estado = 'dudoso';
+        msg(s, 'atlas', s.sala ? s.sala.preg : 'WI', 'evento', `Se perdió la conexión con ${nombre(m.id)} (Run ${r.id}, ${r.et}). Conservo su Run y no lanzo sustituto mientras siga dudoso. ${m.ponente ? 'Es el ponente: la Mesa no avanza cuando le toque.' : 'La Mesa sigue hasta que le toque intervenir.'}`);
+        nuevoAsunto(s, {tipo:'dudoso', run:r.id, agente:m.id, texto:`Run dudoso: ${nombre(m.id)} en la Mesa`, opciones:['Recuperar en el mismo Run', 'Dar por perdido']});
         ok(s, `Run ${r.id} dudoso. Debe actuar un Gestor.`);
         return s;
       }
       case 'RECUPERAR': {
         const as = asuntoAbierto(s, 'dudoso'); if (!as) return rechazo(s, 'No hay ningún Run dudoso.');
-        const r = s.runs.find(x => x.id === as.run);
-        r.estado = r.prevEstado; as.estado = 'resuelto'; as.resolucion = 'Recuperado en el mismo Run';
-        msg(s, 'atlas', r.preg, 'evento', `T3 conservaba la sesión: sigue el mismo Run ${r.id} en ${r.et}, con su contexto.`);
+        const r = s.runs.find(x => x.id === as.run), m = MB(s, as.agente);
+        r.estado = 'activo'; m.estado = m.prev; m.motivo = m.prevMotivo; as.estado = 'resuelto'; as.resolucion = 'Recuperado en el mismo Run';
+        msg(s, 'atlas', s.sala ? s.sala.preg : 'WI', 'evento', `T3 conservaba la sesión: ${nombre(m.id)} sigue en el mismo Run ${r.id} (${r.et}).`);
         ok(s, `Run ${r.id} recuperado.`);
         return s;
       }
       case 'PERDIDO': {
         const err = exigirGestor(s, por, 'dar un Run por perdido'); if (err) return rechazo(s, err);
         const as = asuntoAbierto(s, 'dudoso'); if (!as) return rechazo(s, 'No hay ningún Run dudoso.');
-        const r = s.runs.find(x => x.id === as.run);
+        const r = s.runs.find(x => x.id === as.run), m = MB(s, as.agente);
         r.estado = 'perdido'; as.estado = 'resuelto'; as.resolucion = `Dado por perdido · ${nombre(por)}`;
-        const p = P(s, r.preg);
+        const p = s.sala ? P(s, s.sala.preg) : null;
         const encargo = {
           destino:s.destino,
           decisiones:s.preguntas.filter(x => x.estado === 'resuelta').map(x => `${x.id}: ${x.resolucion.texto}`),
-          pregunta:p ? `${p.id} ${p.titulo} (${TECNICAS[p.tecnica]})` : 'Redactar la Spec',
+          pregunta:p ? `${p.id} ${p.titulo} (modo ${MODOS[s.sala.modo].toLowerCase()})` : 'Redactar la Spec',
           respuestas:p ? [...p.respuestas] : [],
+          resumen:p ? `Resumen de Atlas de lo dicho en ${p.id}: ${s.msgs.filter(x => x.preg === p.id && x.tipo === 'intervencion').length} intervenciones` : '—',
           excluye:`la transcripción de ${r.id}`,
         };
-        const yaRespondida = p && p.respuestas.length && r.prevEstado === 'trabajando';
-        const n = nuevoRun(s, r.agente, r.preg, {modelo:null, estado:yaRespondida || !p || p.tecnica !== 'entrevista' ? 'trabajando' : 'esperando a la persona', encargo});
-        if (p) p.estado = n.estado === 'trabajando' ? 'en curso' : 'esperando a la persona';
-        msg(s, 'atlas', r.preg, 'evento', `Run ${n.id} nuevo para ${nombre(r.agente)} (${n.et}). Su Encargo reúne el destino, ${encargo.decisiones.length} decisiones vigentes${encargo.respuestas.length ? ', las respuestas que ya diste' : ''} y la pregunta. No incluye ${encargo.excluye}.`);
-        if (n.estado === 'esperando a la persona') msg(s, r.agente, r.preg, 'pregunta', guion(s, p).pregunta);
-        ok(s, yaRespondida ? 'Run nuevo. No vuelve a preguntar lo que ya respondiste.' : 'Run nuevo con el Encargo armado desde el mapa.');
+        const n = nuevoRun(s, m.id, {encargo});
+        m.run = n.id; m.estado = m.prev === 'desconectado' ? 'callado' : m.prev; m.motivo = m.prevMotivo;
+        msg(s, 'atlas', p ? p.id : 'WI', 'evento', `Run ${n.id} nuevo para ${nombre(m.id)} (${n.et}). Su Encargo reúne el destino, ${encargo.decisiones.length} decisiones vigentes${encargo.respuestas.length ? ', las respuestas que ya diste' : ''} y un resumen de la discusión. No incluye ${encargo.excluye}.`);
+        ok(s, encargo.respuestas.length ? 'Run nuevo. Nadie vuelve a preguntarte lo que ya respondiste.' : 'Run nuevo con el Encargo armado desde el mapa.');
         return s;
       }
-      case 'RESET': return inicial(a.esc);
     }
     return rechazo(s, 'Acción desconocida: ' + a.type);
   }
@@ -718,19 +906,22 @@ const Modelo = (() => {
     const out = [];
     s.asuntos.filter(a => a.estado === 'abierto').forEach(a => out.push({quien:'Un Gestor', texto:`${a.texto} (${a.opciones.join(' / ')})`, humano:true}));
     if (s.refin.estado === 'sin abrir') out.push({quien:'Un Gestor', texto:'abrir el Refinamiento', humano:true});
-    else if (!s.refin.planConfirmado) out.push({quien:'Un Gestor', texto:'confirmar el mapa y las técnicas', humano:true});
-    s.preguntas.filter(p => p.estado === 'esperando a la persona').forEach(p => out.push({quien:'Carlos', texto:`responder a ${nombre(s.runs.find(r => r.preg === p.id && r.estado === 'esperando a la persona').agente)} en ${p.id}`, humano:true}));
-    s.preguntas.filter(p => p.estado === 'por decidir').forEach(p => out.push({quien:'Carlos', texto:`decidir ${p.id}${p.sinAcuerdo ? ' (debate sin acuerdo)' : ''}`, humano:true}));
+    else if (!s.refin.planConfirmado) out.push({quien:'Un Gestor', texto:'confirmar la Mesa y el mapa', humano:true});
+    const e = s.sala && s.sala.esperando;
+    if (e && e.tipo === 'preguntas') out.push({quien:'Carlos', texto:`responder la ronda de ${e.items.length} preguntas de la Mesa en ${s.sala.preg}`, humano:true});
+    if (e && e.tipo === 'modo') out.push({quien:'Carlos', texto:`aceptar o rechazar pasar a ${MODOS[e.modo].toLowerCase()} en ${s.sala.preg}`, humano:true});
+    s.preguntas.filter(p => p.estado === 'por decidir').forEach(p => out.push({quien:'Carlos', texto:`decidir ${p.id}${p.sinAcuerdo ? ' (sin acuerdo en la Mesa)' : ''}`, humano:true}));
     if (s.spec.estado === 'borrador') out.push({quien:'Carlos', texto:`revisar y aprobar la Spec v${s.spec.version}`, humano:true});
     const sinAut = s.tasks.filter(t => t.estado === 'Sin autorizar').map(t => t.id);
     if (sinAut.length && s.refin.estado === 'cerrado') out.push({quien:'Un Gestor', texto:`autorizar ${sinAut.join(', ')} (acto aparte de aprobar la Spec)`, humano:true});
-    const ag = {};
-    s.runs.filter(r => r.estado === 'trabajando').forEach(r => { (ag[r.agente] = ag[r.agente] || new Set()).add(r.preg || r.task); });
-    Object.entries(ag).forEach(([k, v]) => out.push({quien:nombre(k), texto:`${nombre(k)} trabaja en ${[...v].join(', ')}`, humano:false}));
+    if (s.sala && !s.sala.esperando && s.sala.cola.length) out.push({quien:'Atlas', texto:`Atlas modera ${s.sala.preg}`, humano:false});
+    s.mesa.filter(m => m.estado === 'investigando').forEach(m => out.push({quien:nombre(m.id), texto:`${nombre(m.id)} investiga ${m.motivo}`, humano:false}));
+    if (s.redactando) out.push({quien:nombre(s.wi.ponente), texto:`${nombre(s.wi.ponente)} redacta la Spec`, humano:false});
+    s.runs.filter(r => r.task && r.estado === 'activo').forEach(r => out.push({quien:nombre(r.agente), texto:`${nombre(r.agente)} trabaja en ${r.task}`, humano:false}));
     return out;
   }
 
-  return {inicial, reducir, debeActuar, guion, TECNICAS, MIEMBROS, ESCENARIOS, MAX_RONDAS, nombre, quien};
+  return {inicial, reducir, debeActuar, siguienteEtiqueta, guion, MODOS, MIEMBROS, ESCENARIOS, MAX_RONDAS, nombre, quien};
 })();
 if (typeof module !== 'undefined') module.exports = Modelo;
 </script>
@@ -738,29 +929,17 @@ if (typeof module !== 'undefined') module.exports = Modelo;
 <div class="page">
   <div class="left">
     <div class="box intro">
-      <h1>PROTOTIPO · Refinar un Work Item con varios agentes</h1>
-      <p>Pulsa botones y observa cómo una pregunta abierta llega a una Spec y a unas Tasks. Es la vista dedicada del Refinamiento sobre el mismo Thread de trabajo del Work Item, con datos ficticios de Ventanilla (A) y Marea (B).</p>
-      <div class="q"><b>Pregunta:</b> ¿Cómo se refina un Work Item con varios agentes hasta obtener una Spec y unas Tasks? ¿Qué proponen los agentes y qué decide una persona? ¿Cómo se retoma una sesión interrumpida y qué pasa si se invalida una premisa con las Tasks ya creadas?</div>
-      <details><summary>Reglas acordadas en la primera ronda</summary>
+      <h1>PROTOTIPO · Mesa de expertos para refinar un Work Item</h1>
+      <p>Hasta tres agentes expertos discuten en una misma ventana, con Atlas (el Orchestrator) como moderador, y tú intervienes cuando quieres. La Mesa recorre las preguntas del mapa hasta tener una Spec y unas Tasks. Los datos de Ventanilla (A) y Marea (B) son ficticios.</p>
+      <div class="q"><b>Pregunta:</b> ¿Cómo se refina un Work Item con varios agentes hasta obtener una Spec y unas Tasks? ¿Cómo se reparte la palabra, qué decide una persona, cómo se retoma una sesión interrumpida y qué pasa si una premisa cae con las Tasks ya creadas?</div>
+      <details open><summary>Reglas de la Mesa (Q15–Q20)</summary>
         <ul>
-          <li>La vista de Refinamiento muestra el Thread del Work Item filtrado por la etapa. Tiene tres zonas: mapa, conversación y artefactos.</li>
-          <li>El mapa tiene un destino, preguntas con estado y dependencias, «Aún sin precisar» y «Fuera de alcance». Solo vive en ESF hasta aprobar la Spec.</li>
-          <li>Hay seis técnicas: Entrevista, Lluvia de ideas, Investigación, Prototipo, Debate (hasta 3 rondas) y Arena (a ciegas). Atlas las propone y una persona las confirma.</li>
-          <li>Los agentes proponen. Solo la Investigación de un hecho se resuelve sin persona. Toda decisión la toma un Gestor, también tras un consenso entre agentes.</li>
-          <li>Cada Turno de un agente es un Run del Refinamiento del Work Item, con su Execution Thread.</li>
-          <li>El estado vive en ESF. Un Run perdido se sustituye por otro con un Encargo armado desde el mapa, sin la transcripción, y no se repite lo ya respondido.</li>
-          <li>Con el mapa despejado, el que conduce redacta la Spec y las Tasks. Al pulsar «Aprobar Spec y crear Tasks» nacen las Tasks sin autorizar.</li>
-          <li>Una «Premisa invalidada» pausa solo las Tasks que dependen de esa decisión. Un Gestor reabre o descarta, y la Spec conserva sus versiones.</li>
-          <li>Aprobar la Spec, autorizar y revisar el código son actos distintos.</li>
-        </ul>
-      </details>
-      <details><summary>Lo que el prototipo da por supuesto (para validar)</summary>
-        <ul>
-          <li>En la Cola de atención, todo el Refinamiento cuenta como <b>un solo Asunto</b> con su número de decisiones pendientes. La premisa invalidada y el Run dudoso son Asuntos aparte.</li>
-          <li>Los prototipos se guardan en una rama desechable <code>prototype/…</code> del Repository, sin PR, y se enlazan desde el mensaje. Las fuentes de una Investigación se enlazan como artefacto.</li>
-          <li>La Arena usa la Bot Persona que conduce con tres modelos distintos. Los modelos se revelan al decidir.</li>
-          <li>Un debate usa un Run por participante durante sus rondas, igual que una entrevista conserva su Run durante los turnos.</li>
-          <li>La técnica de una pregunta solo puede cambiarse antes de que empiece.</li>
+          <li><b>Mesa fija.</b> Al abrir el Refinamiento, Atlas propone hasta 3 expertos según la Ruta, con uno de ellos como <b>ponente</b>, y el Gestor los confirma junto con el mapa. Cada experto tiene un Run para toda la sesión.</li>
+          <li><b>Modos, no equipos.</b> Entrevista, Lluvia de ideas, Debate, Arena, Investigación y Prototipo son maneras de moderar la misma Mesa. Atlas puede proponer un cambio de modo a mitad de una pregunta, y tú lo aceptas o lo rechazas.</li>
+          <li><b>Palabra moderada.</b> Atlas da la palabra al experto más pertinente. Los demás la <b>piden</b> con un motivo, y Atlas la concede o la deniega. Quien no tiene nada que aportar, calla. La primera ronda de un debate y toda la Arena van en paralelo y a ciegas.</li>
+          <li><b>Las personas no piden la palabra.</b> Interrumpes cuando quieres: Atlas pausa la discusión, responde quien menciones con @ y la discusión se retoma. Las preguntas de la Mesa te llegan juntas en una ronda numerada, con su autor y su recomendación.</li>
+          <li><b>Réplicas entre expertos.</b> Un experto puede dirigirse a otro, pero solo dentro de un Turno concedido, y cada réplica cuenta para el límite de 3 rondas. Agotado el límite, Atlas sintetiza y decides tú.</li>
+          <li>Se mantienen las reglas de la primera ronda (Q1–Q13): decide siempre un Gestor, la Spec se aprueba aparte de la Autorización y una premisa invalidada pausa solo las Tasks que dependen de ella.</li>
         </ul>
       </details>
     </div>
@@ -770,7 +949,7 @@ if (typeof module !== 'undefined') module.exports = Modelo;
     <div class="box">
       <h2>Acciones libres</h2>
       <div class="free" id="free"></div>
-      <p class="small">Las acciones de una pregunta están bajo su conversación. Las de una Task, en la columna de artefactos. Las personas actúan como quien elijas en «Actuar como».</p>
+      <p class="small">La moderación, las intervenciones y las decisiones se hacen desde la sala. Las acciones de una Task están en Artefactos. Las personas actúan como quien elijas en «Actuar como».</p>
     </div>
   </div>
   <div class="right">
@@ -784,137 +963,174 @@ if (typeof module !== 'undefined') module.exports = Modelo;
    PÁGINA: dibuja el estado y envía acciones al módulo. Desechable.
    ============================================================ */
 const M = Modelo;
-const ui = {esc:'VE', actor:'carlos', sel:'WI', walk:null, step:0, results:[], prevRows:{}};
+const ui = {esc:'VE', actor:'carlos', sel:null, walk:null, step:0, results:[], prevRows:{}, mapa:true, arts:true, mencion:''};
 let S = M.inicial('VE');
 
 const h = x => String(x ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 const B = (label, action, cls) => `<button class="${cls || ''}" data-a='${h(JSON.stringify(action)).replace(/'/g, '&#39;')}'>${label}</button>`;
+const selActual = () => ui.sel || (S.sala ? S.sala.preg : (S.redactando || S.spec.estado === 'borrador' ? 'SPEC' : 'WI'));
 
-function dispatch(a) { S = M.reducir(S, a); if (a.type === 'RESET') { ui.sel = 'WI'; } render(); return S.aviso; }
+function dispatch(a) { const antes = S.sala && S.sala.preg; S = M.reducir(S, a); const despues = S.sala && S.sala.preg; if (despues && despues !== antes) ui.sel = null; render(); return S.aviso; }
 
+const N = 'SIGUIENTE';
 const WALKS = {
-  producto:{esc:'VE', titulo:'Producto · Ventanilla',
-    desc:'Feature L3 Broad: Ruta de definición de producto, conducida por Nova (Product Owner). Recorre una lluvia de ideas, una investigación sin persona, una entrevista y un prototipo hasta la Spec.',
-    watch:'Fíjate en que «Fuera de alcance» genera una Solicitud sin autorizar nada, en que P4 se resuelve sola porque es un hecho, y en que al aprobar la Spec las Tasks nacen «Sin autorizar».',
+  mesa:{esc:'VE', titulo:'Mesa · Ventanilla',
+    desc:'Feature L3 Broad con Ruta de definición de producto. La Mesa la forman Nova (Product Owner, ponente), Trazo (Architect) y Sonda (Explorer). Recorre peticiones de palabra, una interrupción tuya, un cambio de modo a debate, una ronda de preguntas agrupada, una investigación en segundo plano y un prototipo criticado.',
+    watch:'Mira las fichas de arriba: quién tiene la palabra, quién la pidió y con qué motivo, y quién está investigando. Cuando intervienes, Atlas pausa y luego retoma. El consenso de la Mesa no resuelve nada hasta que decides.',
     steps:[
-      ['Carlos abre el Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
-      ['Carlos confirma el mapa y las técnicas', {type:'CONFIRMAR_PLAN', por:'carlos'}],
-      ['Nova entrega la lluvia de ideas (P1)', {type:'ENTREGAR', preg:'P1'}],
+      ['Carlos abre el Refinamiento: Atlas propone la Mesa y el mapa', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
+      ['Carlos confirma la Mesa y el mapa', {type:'CONFIRMAR_PLAN', por:'carlos'}],
+      ['Atlas da la palabra a Nova (ponente)', {type:N}],
+      ['Trazo y Sonda piden la palabra', {type:N}],
+      ['Carlos interrumpe: «@Trazo, ¿cuesta mucho (b)?»', {type:'INTERVENIR', por:'carlos', a:'trazo'}],
+      ['Atlas concede la palabra a Trazo, que replica a Nova', {type:N}],
+      ['Atlas concede la palabra a Sonda: un dato', {type:N}],
+      ['Atlas propone pasar a debate', {type:N}],
+      ['Carlos acepta el debate', {type:'ACEPTAR_MODO', por:'carlos'}],
+      ['Ronda 1', {type:N}],
+      ['Nova pide la palabra', {type:N}],
+      ['Nova replica a Trazo', {type:N}],
+      ['Trazo pide la palabra', {type:N}],
+      ['Trazo acepta, con condición', {type:N}],
+      ['Sonda pide la palabra', {type:N}],
+      ['Atlas la deniega: el dato ya consta', {type:N}],
+      ['Atlas sintetiza: propuesta de consenso', {type:N}],
       ['Carlos decide P1: (a) + (b)', {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}],
-      ['Carlos crea una Solicitud con la lista de espera', {type:'CREAR_SOLICITUD', i:0, por:'carlos'}],
-      ['Sonda entrega la investigación (P4)', {type:'ENTREGAR', preg:'P4'}],
-      ['Carlos responde a Nova (P2)', {type:'RESPONDER', preg:'P2', por:'carlos'}],
-      ['Nova propone la resolución de P2', {type:'ENTREGAR', preg:'P2'}],
+      ['Atlas reúne las preguntas de Nova y Trazo (P2); Sonda está investigando P4', {type:N}],
+      ['Carlos responde la ronda en bloque', {type:'RESPONDER_RONDA', por:'carlos'}],
+      ['Nova propone', {type:N}],
+      ['Trazo pide la palabra: un riesgo', {type:N}],
+      ['Trazo añade el riesgo', {type:N}],
+      ['Sonda vuelve con P4 resuelta (hecho)', {type:'VOLVER', preg:'P4'}],
+      ['Atlas sintetiza P2', {type:N}],
       ['Carlos acepta P2', {type:'RESOLVER', preg:'P2', por:'carlos'}],
-      ['Nova entrega el prototipo (P3)', {type:'ENTREGAR', preg:'P3'}],
+      ['Nova prepara el prototipo (P3)', {type:N}],
+      ['Nova presenta el prototipo', {type:N}],
+      ['Trazo pide la palabra para criticar B', {type:N}],
+      ['Trazo critica B', {type:N}],
+      ['Nova pide la palabra', {type:N}],
+      ['Nova replica', {type:N}],
+      ['Atlas sintetiza P3', {type:N}],
       ['Carlos elige la variante A', {type:'RESOLVER', preg:'P3', opcion:'A', por:'carlos'}],
-      ['Nova entrega la Spec v1 y las Tasks', {type:'ENTREGAR', preg:'SPEC'}],
+      ['Nova entrega la Spec v1 y las Tasks', {type:'ENTREGAR_SPEC'}],
       ['Carlos: «Aprobar Spec y crear Tasks»', {type:'APROBAR_SPEC', por:'carlos'}],
     ]},
-  tecnica:{esc:'MA', titulo:'Técnica · Marea',
-    desc:'Change L2 Broad: Ruta de exploración técnica, conducida por Trazo (Architect). Recorre una investigación, una Arena a ciegas, un debate que agota tres rondas y una entrevista.',
-    watch:'En la Arena, los autores aparecen anónimos hasta que Carlos decide. El debate termina sin acuerdo y la decisión pasa a Carlos. Autorizar es un paso aparte.',
+  debate:{esc:'MA', titulo:'Debate · Marea',
+    desc:'Change L2 Broad con Ruta de exploración técnica. Trazo (Architect) es el ponente. Sonda investiga P1 mientras la Mesa entrevista a Carlos sobre P4. Después vienen una Arena a ciegas y un debate que agota sus 3 rondas.',
+    watch:'En la Arena no sabes quién propuso cada cosa hasta decidir. La ronda 1 del debate llega en paralelo y a ciegas, y las siguientes por turnos. En la ronda 3, Atlas deniega una réplica más y la decisión pasa a ti sin acuerdo.',
     steps:[
       ['Carlos abre el Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
-      ['Carlos confirma el mapa y las técnicas', {type:'CONFIRMAR_PLAN', por:'carlos'}],
-      ['Sonda entrega la investigación (P1)', {type:'ENTREGAR', preg:'P1'}],
-      ['Los tres Runs de la Arena entregan (P2)', {type:'ENTREGAR', preg:'P2'}],
-      ['Carlos elige la propuesta A', {type:'RESOLVER', preg:'P2', opcion:'A', por:'carlos'}],
-      ['Debate, ronda 1 (P3)', {type:'ENTREGAR', preg:'P3'}],
-      ['Debate, ronda 2', {type:'ENTREGAR', preg:'P3'}],
-      ['Debate, ronda 3: sin acuerdo', {type:'ENTREGAR', preg:'P3'}],
-      ['Carlos decide P3: 24 h con invalidación', {type:'RESOLVER', preg:'P3', opcion:'si', por:'carlos'}],
-      ['Carlos responde a Trazo (P4)', {type:'RESPONDER', preg:'P4', por:'carlos'}],
-      ['Trazo propone la resolución de P4', {type:'ENTREGAR', preg:'P4'}],
+      ['Carlos confirma: Sonda se ausenta a investigar P1 y la Mesa abre P4', {type:'CONFIRMAR_PLAN', por:'carlos'}],
+      ['Atlas reúne las preguntas de Trazo y Nova', {type:N}],
+      ['Carlos responde en bloque', {type:'RESPONDER_RONDA', por:'carlos'}],
+      ['Trazo propone', {type:N}],
+      ['Atlas sintetiza P4', {type:N}],
       ['Carlos acepta P4', {type:'RESOLVER', preg:'P4', por:'carlos'}],
-      ['Trazo entrega la Spec v1 y las Tasks', {type:'ENTREGAR', preg:'SPEC'}],
+      ['Sonda vuelve con P1: se abre la Arena (P2)', {type:'VOLVER', preg:'P1'}],
+      ['La Mesa propone en paralelo y a ciegas', {type:N}],
+      ['Atlas sintetiza sin recomendación común', {type:N}],
+      ['Carlos elige A: se revelan los autores', {type:'RESOLVER', preg:'P2', opcion:'A', por:'carlos'}],
+      ['Ronda 1 del debate (P3)', {type:N}],
+      ['Posiciones en paralelo y a ciegas', {type:N}],
+      ['Ronda 2', {type:N}],
+      ['Nova y Sonda piden la palabra', {type:N}],
+      ['Nova discrepa de Trazo', {type:N}],
+      ['Sonda aporta un dato', {type:N}],
+      ['Carlos interrumpe: «@Sonda, ¿hay datos de hora punta?»', {type:'INTERVENIR', por:'carlos', a:'sonda'}],
+      ['Ronda 3', {type:N}],
+      ['Trazo pide la palabra', {type:N}],
+      ['Trazo replica a Nova', {type:N}],
+      ['Nova pide la palabra', {type:N}],
+      ['Nova replica a Trazo', {type:N}],
+      ['Trazo pide otra réplica', {type:N}],
+      ['Atlas la deniega: límite de rondas', {type:N}],
+      ['Atlas sintetiza: sin acuerdo', {type:N}],
+      ['Carlos decide P3', {type:'RESOLVER', preg:'P3', opcion:'si', por:'carlos'}],
+      ['Trazo entrega la Spec v1 y las Tasks', {type:'ENTREGAR_SPEC'}],
       ['Carlos: «Aprobar Spec y crear Tasks»', {type:'APROBAR_SPEC', por:'carlos'}],
       ['Carlos autoriza las obligatorias, en un acto aparte', {type:'AUTORIZAR', task:'obligatorias', por:'carlos'}],
     ]},
   interrupcion:{esc:'VE', titulo:'Sesión interrumpida',
-    desc:'Ventanilla a mitad de la entrevista de P2. Carlos cierra la app y Sonda termina mientras tanto. Al volver, Nova se desconecta con la respuesta ya dada y el Run se da por perdido.',
-    watch:'Al volver, la app resume lo ocurrido y quién debe actuar. El Run nuevo de Nova recibe un Encargo con la respuesta de Carlos y propone sin volver a preguntar. Si T3 conserva la sesión, «Recuperar en el mismo Run» continúa el mismo Run.',
-    pre:[{type:'ABRIR_REFINAMIENTO', por:'carlos'}, {type:'CONFIRMAR_PLAN', por:'carlos'}, {type:'ENTREGAR', preg:'P1'}, {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}],
+    desc:'Ventanilla, con P1 decidida y la Mesa esperando tus respuestas sobre P2. Carlos cierra la app, Sonda termina su investigación mientras tanto y, al volver, se pierde la conexión con Nova (ponente) justo cuando le toca hablar.',
+    watch:'Al volver, la app resume lo ocurrido y quién debe actuar. Sin conexión con Nova, la Mesa no avanza en su turno y no se lanza sustituto. El Run nuevo de Nova recibe tus respuestas y un resumen de la discusión, no la transcripción.',
+    pre:[{type:'ABRIR_REFINAMIENTO', por:'carlos'}, {type:'CONFIRMAR_PLAN', por:'carlos'}, {type:'CERRAR_DISCUSION', por:'carlos'}, {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}, {type:N}],
     steps:[
       ['Carlos cierra la app', {type:'CERRAR_APP'}],
-      ['Sonda entrega P4 mientras tanto', {type:'ENTREGAR', preg:'P4'}],
+      ['Sonda vuelve con P4 mientras tanto', {type:'VOLVER', preg:'P4'}],
       ['Carlos vuelve a abrir la app', {type:'ABRIR_APP'}],
-      ['Carlos responde a Nova (P2)', {type:'RESPONDER', preg:'P2', por:'carlos'}],
-      ['Nova se desconecta antes de proponer', {type:'DESCONECTAR', preg:'P2'}],
-      ['Nova intenta entregar: no puede', {type:'ENTREGAR', preg:'P2'}],
+      ['Carlos responde la ronda de P2', {type:'RESPONDER_RONDA', por:'carlos'}],
+      ['Se pierde la conexión con Nova', {type:'DESCONECTAR', a:'nova'}],
+      ['Atlas intenta darle la palabra: la Mesa espera', {type:N}],
       ['T3 perdió la sesión: Carlos da el Run por perdido', {type:'PERDIDO', por:'carlos'}],
-      ['El nuevo Run de Nova propone sin volver a preguntar', {type:'ENTREGAR', preg:'P2'}],
+      ['El nuevo Run de Nova propone sin volver a preguntar', {type:N}],
+      ['Trazo pide la palabra', {type:N}],
+      ['Carlos da la palabra a Trazo', {type:'DAR_PALABRA', a:'trazo', por:'carlos'}],
+      ['Atlas sintetiza', {type:N}],
       ['Carlos acepta P2', {type:'RESOLVER', preg:'P2', por:'carlos'}],
     ]},
   premisa:{esc:'MA', titulo:'Premisa invalidada',
     desc:'Marea con la Spec v1 aprobada, MA-022.1 en Build y un commit en la rama. Clef descubre que el contrato con el proveedor de mapas prohíbe guardar distancias más de 1 h, lo que rompe la decisión P3.',
-    watch:'Solo se pausan las Tasks que referencian P3; MA-022.3 sigue. La Spec v2 modifica MA-022.1, que pierde su Autorización, y cancela MA-022.2 con motivo. El commit no se reescribe: lo corrige el Build 2.',
-    pre:'tecnica+build',
+    watch:'Solo se pausan las Tasks que dependen de P3. Al reabrir, la Mesa vuelve a sentarse con Runs nuevos. La Spec v2 modifica MA-022.1, que pierde su Autorización, y cancela MA-022.2 con motivo.',
+    pre:'debate+build',
     steps:[
       ['Lumen intenta devolver MA-022.1 por el diseño', {type:'REVISOR_DISENO', task:'MA-022.1'}],
       ['Clef marca la premisa P3 como invalidada', {type:'MARCAR_PREMISA', preg:'P3', por:'clef', motivo:'el contrato con el proveedor de mapas prohíbe guardar distancias más de 1 h.'}],
       ['Atlas intenta arrancar MA-022.2', {type:'INICIAR_BUILD', task:'MA-022.2'}],
       ['Carlos reabre el Refinamiento sobre P3', {type:'REABRIR', por:'carlos'}],
-      ['Carlos responde a Trazo (P3)', {type:'RESPONDER', preg:'P3', por:'carlos'}],
-      ['Trazo propone la resolución de P3', {type:'ENTREGAR', preg:'P3'}],
+      ['Atlas reúne las preguntas de la Mesa', {type:N}],
+      ['Carlos responde en bloque', {type:'RESPONDER_RONDA', por:'carlos'}],
+      ['Trazo propone', {type:N}],
+      ['Atlas sintetiza', {type:N}],
       ['Carlos acepta la nueva P3', {type:'RESOLVER', preg:'P3', por:'carlos'}],
-      ['Trazo entrega la Spec v2 con su impacto', {type:'ENTREGAR', preg:'SPEC'}],
+      ['Trazo entrega la Spec v2 con su impacto', {type:'ENTREGAR_SPEC'}],
       ['Carlos aprueba la Spec v2', {type:'APROBAR_SPEC', por:'carlos'}],
       ['Atlas intenta arrancar MA-022.1 sin Autorización', {type:'INICIAR_BUILD', task:'MA-022.1'}],
       ['Carlos autoriza de nuevo MA-022.1', {type:'AUTORIZAR', task:'MA-022.1', por:'carlos'}],
       ['Atlas arranca el Build 2 de MA-022.1', {type:'INICIAR_BUILD', task:'MA-022.1'}],
     ]},
   prohibido:{esc:'VE', titulo:'Lo que no se puede',
-    desc:'Intentos que deberían fallar: un agente o una Colaboradora que abre o decide, la Spec pedida antes de tiempo y una decisión repetida.',
-    watch:'Cada intento ilegal deja el estado intacto y explica por qué. Lía puede comentar en P1, pero no decidir.',
+    desc:'Intentos que deberían fallar: un agente o una Colaboradora que abre o decide, avanzar mientras la Mesa espera tu respuesta, dar la palabra a quien está investigando y decidir dos veces.',
+    watch:'Cada intento ilegal deja el estado intacto y explica por qué. Lía puede interrumpir y dar la palabra, pero no decidir.',
     steps:[
       ['Atlas intenta abrir el Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'atlas'}],
       ['Lía (Colaboradora) intenta abrirlo', {type:'ABRIR_REFINAMIENTO', por:'lia'}],
-      ['Carlos lo abre', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
-      ['Carlos confirma el mapa', {type:'CONFIRMAR_PLAN', por:'carlos'}],
-      ['Nova entrega la lluvia de ideas (P1)', {type:'ENTREGAR', preg:'P1'}],
-      ['Atlas intenta resolver P1', {type:'RESOLVER', preg:'P1', por:'atlas'}],
-      ['Lía comenta en P1', {type:'COMENTAR', preg:'P1', por:'lia', texto:'En recepción se olvidan de llamar; (b) ahorra llamadas.'}],
+      ['Carlos lo abre y confirma', {type:'ABRIR_REFINAMIENTO', por:'carlos'}],
+      ['Carlos confirma la Mesa y el mapa', {type:'CONFIRMAR_PLAN', por:'carlos'}],
+      ['Carlos intenta decidir P1 sin síntesis', {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}],
+      ['Atlas da la palabra a Nova', {type:N}],
+      ['Lía interrumpe sin mencionar a nadie', {type:'INTERVENIR', por:'lia'}],
+      ['Lía da la palabra a Sonda, que no tiene nada que añadir', {type:'DAR_PALABRA', a:'sonda', por:'lia'}],
+      ['Carlos cierra la discusión antes de tiempo', {type:'CERRAR_DISCUSION', por:'carlos'}],
+      ['Atlas intenta resolver P1 con la síntesis', {type:'RESOLVER', preg:'P1', por:'atlas'}],
       ['Lía intenta resolver P1', {type:'RESOLVER', preg:'P1', por:'lia'}],
-      ['Carlos intenta aprobar la Spec ya', {type:'APROBAR_SPEC', por:'carlos'}],
       ['Carlos resuelve P1', {type:'RESOLVER', preg:'P1', opcion:'ab', por:'carlos'}],
-      ['Carlos repite la decisión de P1 (doble clic)', {type:'RESOLVER', preg:'P1', opcion:'a', por:'carlos'}],
+      ['Carlos repite la decisión (doble clic)', {type:'RESOLVER', preg:'P1', opcion:'a', por:'carlos'}],
+      ['Atlas reúne las preguntas de la Mesa (P2)', {type:N}],
+      ['Atlas intenta avanzar sin tus respuestas', {type:N}],
+      ['Carlos intenta dar la palabra a Sonda, que investiga P4', {type:'DAR_PALABRA', a:'sonda', por:'carlos'}],
+      ['Carlos intenta aprobar la Spec ya', {type:'APROBAR_SPEC', por:'carlos'}],
     ]},
 };
 
 function prepararWalk(w) {
   let s = M.inicial(w.esc);
   let pre = w.pre || [];
-  if (pre === 'tecnica+build') pre = WALKS.tecnica.steps.map(x => x[1]).concat([{type:'INICIAR_BUILD', task:'MA-022.1'}]);
+  if (pre === 'debate+build') pre = WALKS.debate.steps.map(x => x[1]).concat([{type:'INICIAR_BUILD', task:'MA-022.1'}]);
   pre.forEach(a => { s = M.reducir(s, a); });
   s.aviso = null;
   return s;
 }
-
-function startWalk(k) {
-  ui.walk = k; ui.step = 0; ui.results = []; ui.esc = WALKS[k].esc;
-  S = prepararWalk(WALKS[k]); ui.sel = 'WI'; ui.prevRows = {};
-  render();
-}
-
+function startWalk(k) { ui.walk = k; ui.step = 0; ui.results = []; ui.esc = WALKS[k].esc; S = prepararWalk(WALKS[k]); ui.sel = null; ui.prevRows = {}; render(); }
 function stepWalk(i) {
-  const w = WALKS[ui.walk];
-  if (i !== ui.step) return;
+  const w = WALKS[ui.walk]; if (i !== ui.step) return;
   const a = w.steps[i][1];
-  const pregs = a.preg ? a.preg : (a.task ? 'WI' : null);
-  const av = dispatch(a);
-  ui.results[i] = av;
-  if (pregs && (a.preg)) ui.sel = a.preg;
-  ui.step++;
-  render();
+  ui.results[i] = dispatch(a);
+  if (a.preg) ui.sel = null;
+  ui.step++; render();
 }
 
 /* ---------- render ---------- */
-function pillEstado(e) {
-  const map = {'resuelta':'ok', 'fuera de alcance':'', 'por decidir':'me', 'esperando a la persona':'me', 'en curso':'acc', 'bloqueada':'', 'propuesta':'', 'sin proponer':''};
-  return `<span class="pill ${map[e] ?? ''}">${h(e)}</span>`;
-}
-function turnoCls(e) { return {trabajando:'trabajando', 'esperando a la persona':'esperando', dudoso:'dudoso', perdido:'perdido', cancelado:'cancelado', detenido:'detenido'}[e] || ''; }
+const ESTADO_PILL = {'resuelta':'ok', 'por decidir':'me', 'en la Mesa':'mod', 'investigando':'acc', 'en cola':'', 'bloqueada':'', 'propuesta':'', 'fuera de alcance':''};
 
 function renderToolbar() {
   document.getElementById('toolbar').innerHTML =
@@ -926,99 +1142,118 @@ function renderToolbar() {
 function renderApp() {
   const s = S;
   const debe = M.debeActuar(s);
-  const humanos = debe.filter(d => d.humano), agentes = debe.filter(d => !d.humano);
-  const pendRef = s.preguntas.filter(p => ['por decidir', 'esperando a la persona'].includes(p.estado)).length + (s.spec.estado === 'borrador' ? 1 : 0);
-  const asuntos = s.asuntos.filter(a => a.estado === 'abierto');
+  const humanos = debe.filter(d => d.humano), otros = debe.filter(d => !d.humano);
+  const pendRef = s.preguntas.filter(p => p.estado === 'por decidir').length + (s.sala && s.sala.esperando && s.sala.esperando.tipo !== 'decision' ? 1 : 0) + (s.spec.estado === 'borrador' ? 1 : 0);
   const cola = [];
   if (pendRef) cola.push(`Tú decides · Refinamiento ${s.wi.id}: ${pendRef} pendiente${pendRef > 1 ? 's' : ''}`);
-  asuntos.forEach(a => cola.push(`Tú decides · ${a.texto}`));
-  let html = `<div class="ahdr">
-    <div class="crumb">${h(s.project.canal)} › <b>${h(s.wi.id)} ${h(s.wi.titulo)}</b> › Refinamiento · el Thread del Work Item filtrado por etapa</div>
+  s.asuntos.filter(a => a.estado === 'abierto').forEach(a => cola.push(`Tú decides · ${a.texto}`));
+  let o = `<div class="ahdr">
+    <div class="crumb">${h(s.project.canal)} › <b>${h(s.wi.id)} ${h(s.wi.titulo)}</b> › Refinamiento · Mesa de expertos sobre el Thread del Work Item</div>
     <div class="chips"><span class="pill">${h(s.wi.tipo)} · ${h(s.wi.urgencia)} · ${h(s.wi.alcance)}</span><span class="pill acc">Ruta: ${h(s.wi.ruta)}</span>
-      <span class="pill">Conduce: ${h(M.quien(s.wi.conduce))}</span><span class="pill">Etapa: ${h(s.wi.etapa)}</span>
-      <span class="pill ${s.refin.estado === 'cerrado' ? 'ok' : s.refin.estado === 'sin abrir' ? '' : 'acc'}">Refinamiento: ${h(s.refin.estado)}</span>
-      <span class="pill">Spec: ${s.spec.version ? 'v' + s.spec.version + ' ' + h(s.spec.estado) : '—'}</span></div>
-    <div class="debe">Debe actuar: ${humanos.length ? humanos.map(d => `<b>${h(d.quien)}</b> · ${h(d.texto)}`).join(' · ') : 'ninguna persona'}${agentes.length ? ` <span class="small">· En curso: ${agentes.map(d => h(d.texto)).join(' · ')}</span>` : ''}</div>
+      <span class="pill">Etapa: ${h(s.wi.etapa)}</span><span class="pill ${s.refin.estado === 'cerrado' ? 'ok' : s.refin.estado === 'sin abrir' ? '' : 'acc'}">Refinamiento: ${h(s.refin.estado)}</span>
+      <span class="pill">Spec: ${s.spec.version ? 'v' + s.spec.version + ' ' + h(s.spec.estado) : '—'}</span>
+      ${s.sala ? `<span class="pill mod">En la Mesa: ${s.sala.preg} · ${h(M.MODOS[s.sala.modo])}${s.sala.ronda ? ` · ronda ${s.sala.ronda}/${M.MAX_RONDAS}` : ''}</span>` : ''}</div>
+    <div class="debe">Debe actuar: ${humanos.length ? humanos.map(d => `<b>${h(d.quien)}</b> · ${h(d.texto)}`).join(' · ') : 'ninguna persona'}${otros.length ? ` <span class="small">· En curso: ${otros.map(d => h(d.texto)).join(' · ')}</span>` : ''}</div>
     <div class="colastrip">Cola de atención: ${cola.length ? cola.map(h).join(' · ') : 'vacía'}</div>
   </div>`;
-  if (s.aviso) html += `<div class="aviso ${s.aviso.tipo}">${h(s.aviso.texto)}</div>`;
-  html += `<div class="view"><div class="col">${renderMapa()}</div><div class="col">${renderConv()}</div><div class="col">${renderArt()}</div></div>`;
-  if (s.app === 'cerrada') html += `<div class="cerrada"><div>La app de Carlos está cerrada</div><div class="small">Los agentes siguen en T3 y el estado queda en ESF.</div>${B('Volver a abrir la app', {type:'ABRIR_APP'}, 'primary')}</div>`;
-  document.getElementById('app').innerHTML = html;
+  if (s.aviso) o += `<div class="aviso ${s.aviso.tipo}">${h(s.aviso.texto)}</div>`;
+  const cols = `${ui.mapa ? '240px' : '26px'} minmax(0,1fr) ${ui.arts ? '270px' : '26px'}`;
+  o += `<div class="view" style="grid-template-columns:${cols}">
+    ${ui.mapa ? `<div class="col">${renderMapa()}</div>` : `<div class="col plegada" data-a='{"ui":"mapa"}'>Mapa ▸</div>`}
+    <div class="col sala">${renderSala()}</div>
+    ${ui.arts ? `<div class="col">${renderArt()}</div>` : `<div class="col plegada" data-a='{"ui":"arts"}'>◂ Artefactos</div>`}</div>`;
+  if (s.app === 'cerrada') o += `<div class="cerrada"><div>La app de Carlos está cerrada</div><div class="small">La Mesa sigue en T3 y el estado queda en ESF.</div>${B('Volver a abrir la app', {type:'ABRIR_APP'}, 'primary')}</div>`;
+  document.getElementById('app').innerHTML = o;
 }
 
 function renderMapa() {
   const s = S;
-  let o = `<h3 style="margin-top:0">Destino</h3><div class="dest">${h(s.destino)}</div>`;
-  o += `<h3>Preguntas</h3>`;
+  let o = `<div class="colhdr"><h3 style="margin:0">Destino</h3>${B('◂', {ui:'mapa'}, 'mini')}</div><div class="dest" style="margin-top:5px">${h(s.destino)}</div><h3>Preguntas</h3>`;
   if (s.refin.estado === 'sin abrir') o += `<div class="small">Se proponen al abrir el Refinamiento.</div>`;
   else s.preguntas.forEach(p => {
-    const runs = s.runs.filter(r => r.preg === p.id);
-    o += `<div class="preg ${ui.sel === p.id ? 'on' : ''}" data-sel="${p.id}">
-      <div class="r"><b>${p.id}</b><span class="pill acc">${h(M.TECNICAS[p.tecnica])}</span>${pillEstado(p.estado)}${p.reabierta ? '<span class="pill warn">reabierta</span>' : ''}${p.tecnica === 'debate' && p.ronda ? `<span class="pill">ronda ${Math.min(p.ronda, M.MAX_RONDAS)}/${M.MAX_RONDAS}</span>` : ''}</div>
+    o += `<div class="preg ${selActual() === p.id ? 'on' : ''} ${p.estado === 'en la Mesa' ? 'mesa' : ''}" data-sel="${p.id}">
+      <div class="r"><b>${p.id}</b><span class="pill">${h(M.MODOS[p.modo])}</span><span class="pill ${ESTADO_PILL[p.estado] ?? ''}">${h(p.estado)}</span>${p.reabierta ? '<span class="pill warn">reabierta</span>' : ''}</div>
       <div class="t">${h(p.titulo)}</div>
       ${p.deps.length ? `<div class="small">Tras ${p.deps.join(', ')}</div>` : ''}
       ${p.resolucion ? `<div class="small">✓ ${h(p.resolucion.texto)} · ${h(M.nombre(p.resolucion.por))}</div>` : ''}
-      ${runs.length ? `<div class="turnos">${runs.map(r => `<span class="turno ${turnoCls(r.estado)}" title="${h(r.et)}">${p.ciega ? 'Run ' + r.id.slice(1) : h(M.nombre(r.agente))} · ${h(r.estado)}</span>`).join('')}</div>` : ''}
+      ${p.estado === 'investigando' ? B('Sonda vuelve con el hecho', {type:'VOLVER', preg:p.id}, 'mini') : ''}
+      ${['propuesta', 'bloqueada', 'en cola'].includes(p.estado) && p.modo !== 'investigacion' ? `<select data-modo="${p.id}">${Object.entries(M.MODOS).filter(([k]) => k !== 'investigacion').map(([k, l]) => `<option value="${k}" ${k === p.modo ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
     </div>`;
   });
   o += `<h3>Decisiones</h3>`;
   const dec = s.preguntas.filter(p => p.estado === 'resuelta' || p.anteriores.length);
   o += dec.length ? dec.map(p => `${p.anteriores.map(x => `<div class="lin" style="text-decoration:line-through;color:var(--dim)">${p.id}: ${h(x.texto)}</div>`).join('')}${p.resolucion ? `<div class="lin"><b>${p.id}</b> ${h(p.resolucion.texto)} <span class="g">· ${h(p.resolucion.autoridad)}</span></div>` : ''}`).join('') : '<div class="small">Ninguna todavía.</div>';
   o += `<h3>Aún sin precisar</h3>` + s.niebla.map(n => `<div class="lin g">${h(n)}</div>`).join('');
-  o += `<h3>Fuera de alcance</h3>` + (s.fuera.length ? s.fuera.map((f, i) => `<div class="lin">${h(f.texto)} <span class="g">· ${h(f.motivo)}</span><br>${f.solicitud ? `<span class="pill ok">Solicitud ${f.solicitud}</span>` : B('Crear Solicitud relacionada', {type:'CREAR_SOLICITUD', i, por:'@actor'})}</div>`).join('') : '<div class="small">Nada todavía.</div>');
+  o += `<h3>Fuera de alcance</h3>` + (s.fuera.length ? s.fuera.map((f, i) => `<div class="lin">${h(f.texto)} <span class="g">· ${h(f.motivo)}</span><br>${f.solicitud ? `<span class="pill ok">Solicitud ${f.solicitud}</span>` : B('Crear Solicitud relacionada', {type:'CREAR_SOLICITUD', i, por:'@actor'}, 'mini')}</div>`).join('') : '<div class="small">Nada todavía.</div>');
   return o;
 }
 
-function renderConv() {
+function renderFichas() {
   const s = S;
-  const filtros = [['WI', 'Todo el Thread']].concat(s.preguntas.map(p => [p.id, p.id]), [['SPEC', 'Spec']]);
-  let o = `<div class="filt">${filtros.map(([k, l]) => `<button class="${ui.sel === k ? 'on' : ''}" data-sel="${k}">${l}</button>`).join('')}</div>`;
-  const p = s.preguntas.find(x => x.id === ui.sel);
-  if (p) o += `<div class="phdr"><div class="t">${p.id} · ${h(p.titulo)}</div><div class="small">${h(M.TECNICAS[p.tecnica])} · ${h(p.estado)}${p.sinAcuerdo ? ' · debate sin acuerdo tras 3 rondas' : ''}</div></div>`;
-  const ms = s.msgs.filter(m => ui.sel === 'WI' || m.preg === ui.sel);
-  const tipoTxt = {decision:'Decisión', propuesta:'Propuesta', pregunta:'Pregunta', respuesta:'Respuesta', resultado:'Resultado', turno:'Turno', evento:'Evento', consenso:'Propuesta de consenso', comentario:'Comentario', bloqueo:'Bloqueo'};
-  o += `<div class="msgs">${ms.length ? ms.map(m => {
-    const autor = m.autor === 'anonimo' ? (p && !p.ciega && m.revela ? `${m.revela}` : 'Propuesta anónima') : M.quien(m.autor);
-    const nuevo = S.nuevosDesde != null && S.msgs.indexOf(m) >= S.nuevosDesde;
-    return `<div class="msg ${m.tipo} ${nuevo ? 'nuevo' : ''}"><div class="h"><b>${h(autor)}</b><span>${m.h}</span><span class="pill">${tipoTxt[m.tipo] || m.tipo}</span>${ui.sel === 'WI' ? `<span class="pill">${m.preg}</span>` : ''}</div>${h(m.texto)}</div>`;
-  }).join('') : '<div class="small">Sin mensajes en este filtro.</div>'}</div>`;
-  o += renderAcciones(p);
+  if (!s.mesa.length) return `<div class="fichas"><div class="small" style="grid-column:1/-1">La Mesa se propone al abrir el Refinamiento.</div></div>`;
+  const pet = s.sala ? s.sala.peticiones : [];
+  let o = `<div class="fichas"><div class="ficha mod"><div class="n">Atlas <span class="pill mod">moderador</span></div><div class="e">Orchestrator</div><div class="e">${s.sala ? (s.sala.esperando ? 'espera: ' + {preguntas:'tus respuestas', modo:'tu sí o no', decision:'tu decisión'}[s.sala.esperando.tipo] : 'modera ' + s.sala.preg) : 'sin discusión abierta'}</div></div>`;
+  s.mesa.forEach(m => {
+    const mm = M.MIEMBROS[m.id];
+    const cls = m.estado === 'tiene la palabra' ? 'palabra' : m.estado === 'pidió la palabra' ? 'pide' : m.estado === 'desconectado' ? 'desc' : ['investigando', 'pensando', 'redactando', 'fuera de sesión', 'propuesto'].includes(m.estado) ? 'fuera' : '';
+    const b = [];
+    if (s.sala && !['desconectado', 'investigando', 'pensando', 'redactando'].includes(m.estado)) b.push(B('Dar la palabra', {type:'DAR_PALABRA', a:m.id, por:'@actor'}, 'mini'));
+    if (pet.some(x => x.a === m.id)) b.push(B('Denegar', {type:'DENEGAR', a:m.id, por:'@actor'}, 'mini'));
+    if (!['desconectado', 'fuera de sesión', 'propuesto'].includes(m.estado)) b.push(B('Desconectar', {type:'DESCONECTAR', a:m.id}, 'mini'));
+    o += `<div class="ficha ${cls}"><div class="n">${mm.nombre}${m.ponente ? ' <span class="pill acc">ponente</span>' : ''}</div><div class="e">${mm.esp} · ${mm.modelo}${m.run ? ' · ' + m.run : ''}</div>
+      <div class="e"><b>${h(m.estado)}</b>${m.motivo ? ' · «' + h(m.motivo) + '»' : ''}</div><div class="b">${b.join('')}</div></div>`;
+  });
+  return o + `</div>`;
+}
+
+function renderSala() {
+  const s = S;
+  let o = renderFichas();
+  const sel = selActual();
+  const filtros = [['WI', 'Todo']].concat(s.preguntas.map(p => [p.id, p.id]), [['SPEC', 'Spec']]);
+  o += `<div class="filt">${filtros.map(([k, l]) => `<button class="${sel === k ? 'on' : ''}" data-sel="${k}">${l}${s.sala && s.sala.preg === k ? ' ●' : ''}</button>`).join('')}</div>`;
+  const p = s.preguntas.find(x => x.id === sel);
+  const ms = s.msgs.filter(m => sel === 'WI' || m.preg === sel);
+  const tipoTxt = {decision:'Decisión', respuesta:'Respuestas', resultado:'Resultado', comentario:'Interviene', bloqueo:'Bloqueo'};
+  o += `<div class="conv"><div class="msgs">${ms.length ? ms.map(m => {
+    const per = M.MIEMBROS[m.autor] && M.MIEMBROS[m.autor].persona;
+    let autor = m.autor === 'anonimo' ? (p && !p.ciega && m.revela ? M.quien(m.revela) : 'Propuesta anónima') : M.quien(m.autor);
+    const nuevo = s.nuevosDesde != null && s.msgs.indexOf(m) >= s.nuevosDesde;
+    if (m.tipo === 'turno' || m.tipo === 'evento') return `<div class="msg ${m.tipo} ${nuevo ? 'nuevo' : ''}">${m.tipo === 'turno' && m.autor === 'atlas' ? '🛈 Atlas · ' : ''}${h(m.texto)} <span class="small">${m.h}${sel === 'WI' ? ' · ' + m.preg : ''}</span></div>`;
+    let body = h(m.texto);
+    if (m.tipo === 'ronda') body += `<ol>${m.items.map(it => `<li><b>${h(M.nombre(it.a))}:</b> ${h(it.x)} <span class="rec">Recomienda: ${h(it.r)}</span></li>`).join('')}</ol>`;
+    if (m.tipo === 'sintesis') body += `<div class="sint"><span>Acuerdos</span><span>${h(m.sint.acuerdos)}</span><span>Desacuerdos</span><span>${h(m.sint.desacuerdos)}</span><span>Recomendación</span><span>${h(m.sint.rec)}</span><span>Decide</span><span>un Gestor</span></div>`;
+    return `<div class="msg ${m.tipo} ${per ? 'persona' : ''} ${nuevo ? 'nuevo' : ''}"><div class="h"><b>${h(autor)}</b>${m.to ? `<span>→ @${h(M.nombre(m.to))}</span>` : ''}<span>${m.h}</span>${tipoTxt[m.tipo] ? `<span class="pill">${tipoTxt[m.tipo]}</span>` : ''}${m.ciego ? '<span class="pill">a ciegas</span>' : ''}${sel === 'WI' ? `<span class="pill">${m.preg}</span>` : ''}</div>${body}</div>`;
+  }).join('') : '<div class="small">Sin mensajes en este filtro.</div>'}</div></div>`;
+  o += renderComp(p, sel);
   return o;
 }
 
-function renderAcciones(p) {
-  const s = S;
-  const rows = [];
-  if (!p) {
-    if (ui.sel === 'SPEC') {
-      if (s.runs.some(r => r.preg === 'SPEC' && r.estado === 'trabajando')) rows.push(['Agentes', B(`${M.nombre(s.wi.conduce)} entrega la Spec`, {type:'ENTREGAR', preg:'SPEC'})]);
-      if (s.spec.estado === 'borrador') rows.push(['Decidir', B(s.spec.version === 1 ? 'Aprobar Spec y crear Tasks' : `Aprobar Spec v${s.spec.version}`, {type:'APROBAR_SPEC', por:'@actor'}, 'primary')]);
-    }
-    return rows.length ? `<div class="acts">${rows.map(([l, b]) => `<div class="row"><span class="lbl">${l}</span>${b}</div>`).join('')}</div>` : '';
-  }
-  const trabajando = s.runs.filter(r => r.preg === p.id && r.estado === 'trabajando');
-  if (trabajando.length) {
-    const quien = p.ciega ? 'Los Runs de la Arena' : [...new Set(trabajando.map(r => M.nombre(r.agente)))].join(', ');
-    rows.push(['Agentes', B(`${quien} entrega${trabajando.length > 1 ? 'n' : ''}${p.tecnica === 'debate' ? ' la ronda ' + p.ronda : ''}`, {type:'ENTREGAR', preg:p.id}) + (p.tecnica === 'debate' ? B('Los agentes convergen', {type:'CONVERGEN', preg:p.id}) : '')]);
-  }
-  if (p.estado === 'esperando a la persona') rows.push(['Responder', B(`«${M.guion(s, p).respuesta}»`, {type:'RESPONDER', preg:p.id, por:'@actor'}, 'primary')]);
-  if (p.estado === 'por decidir') rows.push(['Decidir', p.opciones.map(o => B(`${o.id === p.recomendada ? '★ ' : ''}${o.texto}`, {type:'RESOLVER', preg:p.id, opcion:o.id, por:'@actor'}, o.id === p.recomendada ? 'primary' : '')).join('')]);
-  if (!['resuelta', 'fuera de alcance'].includes(p.estado) && s.refin.estado !== 'sin abrir') {
-    rows.push(['Participar', B('Comentar', {type:'COMENTAR', preg:p.id, por:'@actor', texto:'Un dato más para tener en cuenta.'}) + B('Fuera de alcance', {type:'MARCAR_FUERA', preg:p.id, por:'@actor'})]);
-  }
-  if (['propuesta', 'bloqueada'].includes(p.estado)) {
-    rows.push(['Técnica', `<select data-tec="${p.id}">${Object.entries(M.TECNICAS).map(([k, l]) => `<option value="${k}" ${k === p.tecnica ? 'selected' : ''}>${l}</option>`).join('')}</select>`]);
-  }
-  if (s.runs.some(r => r.preg === p.id && ['trabajando', 'esperando a la persona'].includes(r.estado))) rows.push(['Fallos', B('Desconectar al agente', {type:'DESCONECTAR', preg:p.id})]);
-  if (p.estado === 'resuelta' && s.refin.estado === 'cerrado') rows.push(['Tras crear Tasks', B('Clef marca premisa invalidada', {type:'MARCAR_PREMISA', preg:p.id, por:'clef', motivo:'la realidad contradice esta decisión.'}, 'warn') + B('Marcarla como yo', {type:'MARCAR_PREMISA', preg:p.id, por:'@actor', motivo:'la realidad contradice esta decisión.'})]);
-  return rows.length ? `<div class="acts">${rows.map(([l, b]) => `<div class="row"><span class="lbl">${l}</span>${b}</div>`).join('')}</div>` : '';
+function renderComp(p, sel) {
+  const s = S, rows = [];
+  const sala = s.sala, enSala = sala && p && sala.preg === p.id;
+  if (enSala) {
+    const e = sala.esperando;
+    if (e && e.tipo === 'preguntas') rows.push(['Te toca', `<div class="espera">La Mesa espera tus respuestas a ${e.items.length} preguntas. ${B('Responder en bloque (aceptar las recomendaciones)', {type:'RESPONDER_RONDA', por:'@actor'}, 'primary')}</div>`]);
+    if (e && e.tipo === 'modo') rows.push(['Te toca', `<div class="espera">Atlas propone pasar a ${h(M.MODOS[e.modo].toLowerCase())}. ${B('Aceptar', {type:'ACEPTAR_MODO', por:'@actor'}, 'primary')} ${B('Rechazar: sintetiza', {type:'RECHAZAR_MODO', por:'@actor'})}</div>`]);
+    if (e && e.tipo === 'decision') rows.push(['Decidir', p.opciones.map(o => B(`${o.id === p.recomendada ? '★ ' : ''}${h(o.texto)}`, {type:'RESOLVER', preg:p.id, opcion:o.id, por:'@actor'}, o.id === p.recomendada ? 'primary' : '')).join('')]);
+    const sig = M.siguienteEtiqueta(s);
+    if (sig) rows.push(['Moderar', B('▶ ' + h(sig), {type:'SIGUIENTE'}, 'primary') + B('Cerrar la discusión', {type:'CERRAR_DISCUSION', por:'@actor'})]);
+    rows.push(['Intervenir', `<select data-mencion>${[['', 'sin mención']].concat(s.mesa.map(m => [m.id, '@' + M.nombre(m.id)])).map(([k, l]) => `<option value="${k}" ${ui.mencion === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` + B('Intervenir sin pedir la palabra', {type:'INTERVENIR', por:'@actor', a:'@mencion'}) + B('Fuera de alcance', {type:'MARCAR_FUERA', preg:p.id, por:'@actor'})]);
+  } else if (sel === 'SPEC') {
+    if (s.redactando) rows.push(['Ponente', B(`${M.nombre(s.wi.ponente)} entrega la Spec`, {type:'ENTREGAR_SPEC'})]);
+    if (s.spec.estado === 'borrador') rows.push(['Decidir', B(s.spec.version === 1 ? 'Aprobar Spec y crear Tasks' : `Aprobar Spec v${s.spec.version}`, {type:'APROBAR_SPEC', por:'@actor'}, 'primary')]);
+  } else if (p) {
+    if (p.estado === 'resuelta' && s.refin.estado === 'cerrado') rows.push(['Tras Tasks', B('Clef marca premisa invalidada', {type:'MARCAR_PREMISA', preg:p.id, por:'clef', motivo:'la realidad contradice esta decisión.'}, 'warn') + B('Marcarla como yo', {type:'MARCAR_PREMISA', preg:p.id, por:'@actor', motivo:'la realidad contradice esta decisión.'})]);
+    if (sala) rows.push(['', `<span class="small">La Mesa está en ${sala.preg}. ${B('Ir a ' + sala.preg, {ui:'sel', v:sala.preg}, 'mini')}</span>`]);
+  } else if (sala) rows.push(['', `<span class="small">La Mesa está en ${sala.preg}. ${B('Ir a ' + sala.preg, {ui:'sel', v:sala.preg}, 'mini')}</span>`]);
+  return rows.length ? `<div class="comp">${rows.map(([l, b]) => `<div class="row"><span class="lbl">${l}</span>${b}</div>`).join('')}</div>` : '';
 }
 
 function renderArt() {
   const s = S, e = M.ESCENARIOS[s.esc];
-  let o = `<h3 style="margin-top:0">Spec</h3>`;
-  if (!s.spec.version) o += `<div class="small">Se redacta cuando no quedan preguntas abiertas.</div>`;
+  let o = `<div class="colhdr"><h3 style="margin:0">Spec</h3>${B('▸', {ui:'arts'}, 'mini')}</div>`;
+  if (!s.spec.version) o += `<div class="small">${s.redactando ? 'El ponente la está redactando.' : 'La redacta el ponente cuando no quedan preguntas abiertas.'}</div>`;
   else {
     o += `<div class="art"><div class="t">Spec v${s.spec.version} · ${h(s.spec.estado)}${s.spec.vigente && s.spec.vigente !== s.spec.version ? ` · vigente v${s.spec.vigente}` : ''}</div>
       <div class="small">Decisiones: ${s.preguntas.filter(p => p.resolucion).map(p => p.id).join(', ')}</div>
@@ -1026,15 +1261,15 @@ function renderArt() {
       ${s.spec.impactos && s.spec.estado === 'borrador' ? Object.entries(s.spec.impactos).map(([k, v]) => `<div class="imp ${v.tipo === 'sin cambios' ? 'sin' : v.tipo}">${k}: ${h(v.tipo)} · ${h(v.texto)}</div>`).join('') : ''}
       ${s.spec.estado === 'borrador' ? `<div style="margin-top:5px">${B(s.spec.version === 1 ? 'Aprobar Spec y crear Tasks' : `Aprobar Spec v${s.spec.version}`, {type:'APROBAR_SPEC', por:'@actor'}, 'primary')}</div>` : ''}</div>`;
   }
+  if (s.redactando) o += B(`${M.nombre(s.wi.ponente)} entrega la Spec`, {type:'ENTREGAR_SPEC'}, 'mini');
   o += `<h3>Tasks</h3>`;
   if (s.tasks.length) o += s.tasks.map(t => `<div class="task"><div><b>${t.id}</b> ${h(t.titulo)}</div>
-      <div class="r"><span class="pill ${t.estado === 'Autorizada' || t.estado === 'En Build' ? 'ok' : t.estado.startsWith('Pausada') ? 'warn' : t.estado === 'Cancelada' ? 'bad' : ''}">${h(t.estado)}</span><span class="pill">${t.obligatoria ? 'obligatoria' : 'opcional'}</span><span class="pill">${t.issue}</span>
-      <span class="small">usa ${t.decisiones.join(', ')}${t.deps.length ? ' · tras ' + t.deps.join(', ') : ''}</span></div>
-      <div class="small">${h(t.criterios.join(' · '))}</div>
+      <div class="r"><span class="pill ${t.estado === 'Autorizada' || t.estado === 'En Build' ? 'ok' : t.estado.startsWith('Pausada') ? 'warn' : t.estado === 'Cancelada' ? 'bad' : ''}">${h(t.estado)}</span><span class="pill">${t.obligatoria ? 'obligatoria' : 'opcional'}</span><span class="pill">${t.issue}</span></div>
+      <div class="small">usa ${t.decisiones.join(', ')}${t.deps.length ? ' · tras ' + t.deps.join(', ') : ''} · ${h(t.criterios.join(' · '))}</div>
       ${t.nota ? `<div class="imp modificar">${h(t.nota)}</div>` : ''}
-      <div class="r">${t.estado === 'Sin autorizar' ? B('Autorizar', {type:'AUTORIZAR', task:t.id, por:'@actor'}) : ''}${t.estado === 'Autorizada' ? B('Atlas inicia Build', {type:'INICIAR_BUILD', task:t.id}) : ''}${t.estado === 'En Build' ? B('Lumen devuelve por diseño', {type:'REVISOR_DISENO', task:t.id}) : ''}</div></div>`).join('');
+      <div class="r">${t.estado === 'Sin autorizar' ? B('Autorizar', {type:'AUTORIZAR', task:t.id, por:'@actor'}, 'mini') : ''}${t.estado === 'Autorizada' ? B('Atlas inicia Build', {type:'INICIAR_BUILD', task:t.id}, 'mini') : ''}${t.estado === 'En Build' ? B('Lumen devuelve por diseño', {type:'REVISOR_DISENO', task:t.id}, 'mini') : ''}</div></div>`).join('');
   else if (s.spec.estado === 'borrador') o += e.tasks.map(t => `<div class="task"><div><b>${t.id}</b> ${h(t.titulo)} <span class="pill">propuesta</span></div><div class="small">usa ${t.decisiones.join(', ')}${t.deps.length ? ' · tras ' + t.deps.join(', ') : ''} · ${t.obligatoria ? 'obligatoria' : 'opcional'}</div></div>`).join('');
-  else o += `<div class="small">Las propone quien redacta la Spec.</div>`;
+  else o += `<div class="small">Las propone el ponente con la Spec.</div>`;
   o += `<h3>Prototipos</h3>` + (s.prototipos.length ? s.prototipos.map(x => `<div class="lin">${x.preg} · ${h(x.texto)}</div>`).join('') : '<div class="small">Ninguno.</div>');
   o += `<h3>Fuentes</h3>` + (s.fuentes.length ? s.fuentes.map(x => `<div class="lin">${x.preg} · ${h(x.texto)}</div>`).join('') : '<div class="small">Ninguna.</div>');
   o += `<h3>GitHub</h3>` + s.github.map(g => `<div class="gh">${h(g)}</div>`).join('');
@@ -1043,9 +1278,9 @@ function renderArt() {
 
 function renderFree() {
   const s = S;
-  const btns = [
+  document.getElementById('free').innerHTML = [
     B('Abrir Refinamiento', {type:'ABRIR_REFINAMIENTO', por:'@actor'}),
-    B('Confirmar mapa y técnicas', {type:'CONFIRMAR_PLAN', por:'@actor'}),
+    B('Confirmar Mesa y mapa', {type:'CONFIRMAR_PLAN', por:'@actor'}),
     B('Aprobar Spec', {type:'APROBAR_SPEC', por:'@actor'}),
     B('Autorizar obligatorias', {type:'AUTORIZAR', task:'obligatorias', por:'@actor'}),
     s.app === 'abierta' ? B('Carlos cierra la app', {type:'CERRAR_APP'}) : B('Carlos abre la app', {type:'ABRIR_APP'}),
@@ -1053,13 +1288,14 @@ function renderFree() {
     B('Dar el Run por perdido', {type:'PERDIDO', por:'@actor'}),
     B('Reabrir Refinamiento (premisa)', {type:'REABRIR', por:'@actor'}),
     B('Descartar la premisa', {type:'DESCARTAR_PREMISA', por:'@actor', motivo:'la decisión sigue siendo válida'}),
-  ];
-  document.getElementById('free').innerHTML = btns.join('');
+    B(ui.mapa ? 'Plegar mapa' : 'Desplegar mapa', {ui:'mapa'}),
+    B(ui.arts ? 'Plegar artefactos' : 'Desplegar artefactos', {ui:'arts'}),
+  ].join('');
 }
 
 function renderWalk() {
   let o = `<div class="wtabs">${Object.entries(WALKS).map(([k, w]) => `<button class="${ui.walk === k ? 'on' : ''}" data-walk="${k}">${w.titulo}</button>`).join('')}</div>`;
-  if (!ui.walk) o += `<div class="small">Elige un recorrido. Empezar uno reinicia el estado.</div>`;
+  if (!ui.walk) o += `<div class="small">Elige un recorrido. Empezar uno reinicia el estado. Te sugiero empezar por «Mesa · Ventanilla».</div>`;
   else {
     const w = WALKS[ui.walk];
     o += `<div class="wdesc">${h(w.desc)}<div class="watch"><b>Fíjate:</b> ${h(w.watch)}</div></div><div class="steps">`;
@@ -1077,19 +1313,20 @@ function renderState() {
   const s = S;
   const rows = [
     ['Work Item', `${s.wi.id} · etapa ${s.wi.etapa}`],
-    ['Refinamiento', `${s.refin.estado}${s.refin.abiertoPor ? ' · abierto por ' + M.nombre(s.refin.abiertoPor) : ''}${s.refin.planConfirmado ? ' · plan confirmado' : ''}`],
-    ...s.preguntas.map(p => [p.id, `${M.TECNICAS[p.tecnica]} · ${p.estado}${p.resolucion ? ' · ' + p.resolucion.texto : ''}`]),
-    ['Spec', s.spec.version ? `v${s.spec.version} ${s.spec.estado} · vigente v${s.spec.vigente || '—'}` : '—'],
-    ['Runs', s.runs.map(r => `${r.id} ${M.nombre(r.agente)} ${r.nombre ? r.nombre + ' ' : ''}(${r.preg || r.task}) ${r.estado}${r.encargo ? ' · con Encargo' : ''}`).join(' · ') || '—'],
+    ['Refinamiento', `${s.refin.estado}${s.refin.abiertoPor ? ' · abierto por ' + M.nombre(s.refin.abiertoPor) : ''}${s.refin.planConfirmado ? ' · Mesa confirmada' : ''}`],
+    ['Mesa', s.mesa.map(m => `${M.nombre(m.id)}${m.ponente ? ' (ponente)' : ''}: ${m.estado}${m.motivo ? ' «' + m.motivo + '»' : ''}`).join(' · ') || '—'],
+    ['Sala', s.sala ? `${s.sala.preg} · ${M.MODOS[s.sala.modo]}${s.sala.ronda ? ' · ronda ' + s.sala.ronda : ''} · palabra: ${s.sala.palabra ? M.nombre(s.sala.palabra) : 'nadie'} · peticiones: ${s.sala.peticiones.map(x => M.nombre(x.a)).join(', ') || 'ninguna'}${s.sala.esperando ? ' · espera ' + s.sala.esperando.tipo : ''} · quedan ${s.sala.cola.length} pasos` : '—'],
+    ...s.preguntas.map(p => [p.id, `${M.MODOS[p.modo]} · ${p.estado}${p.resolucion ? ' · ' + p.resolucion.texto : ''}`]),
+    ['Spec', s.spec.version ? `v${s.spec.version} ${s.spec.estado} · vigente v${s.spec.vigente || '—'}` : (s.redactando ? 'en redacción' : '—')],
+    ['Runs', s.runs.map(r => `${r.id} ${M.nombre(r.agente)}${r.nombre ? ' ' + r.nombre : ''}${r.task ? ' (' + r.task + ')' : ''} ${r.estado}${r.encargo ? ' · con Encargo' : ''}`).join(' · ') || '—'],
     ...s.tasks.map(t => [t.id, t.estado]),
     ['Asuntos', s.asuntos.map(a => `${a.id} ${a.texto} · ${a.estado}${a.resolucion ? ' (' + a.resolucion + ')' : ''}`).join(' · ') || '—'],
     ['Fuera de alcance', s.fuera.map(f => f.texto + (f.solicitud ? ' → ' + f.solicitud : '')).join(' · ') || '—'],
     ['Messages', String(s.msgs.length)],
   ];
-  const enc = s.runs.filter(r => r.encargo).map(r => [`Encargo ${r.id}`, `Destino · Decisiones: ${r.encargo.decisiones.join(' | ')} · Pregunta: ${r.encargo.pregunta} · Respuestas: ${r.encargo.respuestas.join(' | ') || '—'} · Excluye ${r.encargo.excluye}`]);
-  const all = rows.concat(enc);
-  const prev = ui.prevRows; const next = {};
-  document.getElementById('state').innerHTML = `<table class="st">${all.map(([k, v]) => { next[k] = v; return `<tr class="${prev[k] !== undefined && prev[k] !== v || (Object.keys(prev).length && prev[k] === undefined) ? 'chg' : ''}"><td>${h(k)}</td><td>${h(v)}</td></tr>`; }).join('')}</table>`;
+  const enc = s.runs.filter(r => r.encargo).map(r => [`Encargo ${r.id}`, `Destino · Decisiones: ${r.encargo.decisiones.join(' | ') || '—'} · Pregunta: ${r.encargo.pregunta} · Respuestas: ${r.encargo.respuestas.join(' | ') || '—'} · ${r.encargo.resumen} · Excluye ${r.encargo.excluye}`]);
+  const all = rows.concat(enc), prev = ui.prevRows, next = {}, hay = Object.keys(prev).length > 0;
+  document.getElementById('state').innerHTML = `<table class="st">${all.map(([k, v]) => { next[k] = v; return `<tr class="${hay && prev[k] !== v ? 'chg' : ''}"><td>${h(k)}</td><td>${h(v)}</td></tr>`; }).join('')}</table>`;
   ui.prevRows = next;
 }
 
@@ -1098,18 +1335,25 @@ function render() { renderToolbar(); renderApp(); renderFree(); renderWalk(); re
 document.addEventListener('click', ev => {
   const st = ev.target.closest('[data-step]'); if (st) { stepWalk(+st.dataset.step); return; }
   const wk = ev.target.closest('[data-walk]'); if (wk) { startWalk(wk.dataset.walk); return; }
-  const sel = ev.target.closest('[data-sel]'); if (sel && !ev.target.closest('button[data-a]')) { ui.sel = sel.dataset.sel; render(); return; }
-  const b = ev.target.closest('[data-a]'); if (!b) return;
+  const b = ev.target.closest('[data-a]');
+  const sel = ev.target.closest('[data-sel]');
+  if (sel && !b && !ev.target.closest('select')) { ui.sel = sel.dataset.sel; render(); return; }
+  if (!b) return;
   const a = JSON.parse(b.dataset.a);
-  if (a.ui === 'esc') { ui.esc = a.v; ui.walk = null; S = M.inicial(a.v); ui.sel = 'WI'; ui.prevRows = {}; render(); return; }
+  if (a.ui === 'esc') { ui.esc = a.v; ui.walk = null; S = M.inicial(a.v); ui.sel = null; ui.prevRows = {}; render(); return; }
   if (a.ui === 'actor') { ui.actor = a.v; render(); return; }
-  if (a.ui === 'reset') { if (ui.walk) startWalk(ui.walk); else { S = M.inicial(ui.esc); ui.sel = 'WI'; ui.prevRows = {}; render(); } return; }
+  if (a.ui === 'mapa') { ui.mapa = !ui.mapa; render(); return; }
+  if (a.ui === 'arts') { ui.arts = !ui.arts; render(); return; }
+  if (a.ui === 'sel') { ui.sel = a.v; render(); return; }
+  if (a.ui === 'reset') { if (ui.walk) startWalk(ui.walk); else { S = M.inicial(ui.esc); ui.sel = null; ui.prevRows = {}; render(); } return; }
   if (a.por === '@actor') a.por = ui.actor;
+  if (a.a === '@mencion') a.a = ui.mencion || undefined;
   dispatch(a);
 });
 document.addEventListener('change', ev => {
-  const t = ev.target.closest('[data-tec]'); if (!t) return;
-  dispatch({type:'CAMBIAR_TECNICA', preg:t.dataset.tec, tecnica:t.value, por:ui.actor});
+  if (ev.target.matches('[data-mencion]')) { ui.mencion = ev.target.value; return; }
+  const t = ev.target.closest('[data-modo]'); if (!t) return;
+  dispatch({type:'CAMBIAR_MODO', preg:t.dataset.modo, modo:t.value, por:ui.actor});
 });
 render();
 </script>
