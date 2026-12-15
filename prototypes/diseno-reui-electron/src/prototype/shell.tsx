@@ -66,6 +66,7 @@ import {
 } from "@/components/ui/sidebar"
 
 import { ORG_CHANNELS, PROJECTS, TASKS, VIEW_CHANNELS, type ProjectId } from "./data"
+import { PERSONAS } from "./cartera/data"
 import { platform, type ProjectFilter, type ProtoState, type ViewId } from "./proto-state"
 
 // ── Panel lateral derecho (hilo o detalle) ──
@@ -191,7 +192,7 @@ function ProjectChannel({ id, active, onOpen }: { id: ProjectId; active: boolean
   )
 }
 
-function ProjectSwitcher({ project, onProject }: { project: ProjectFilter; onProject: (p: ProjectFilter) => void }) {
+function ProjectSwitcher({ project, onProject, acceso }: { project: ProjectFilter; onProject: (p: ProjectFilter) => void; acceso: ProjectId[] }) {
   const label = project === "todos" ? "Todos mis Projects" : PROJECTS[project].name
   return (
     <DropdownMenu>
@@ -224,7 +225,7 @@ function ProjectSwitcher({ project, onProject }: { project: ProjectFilter; onPro
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          {(Object.keys(PROJECTS) as ProjectId[]).map((id) => (
+          {(Object.keys(PROJECTS) as ProjectId[]).filter((id) => acceso.includes(id)).map((id) => (
             <DropdownMenuItem key={id} onClick={() => onProject(id)}>
               <span className={cn("size-2 rounded-full", PROJECTS[id].dot)} aria-hidden="true" />
               {PROJECTS[id].name}
@@ -253,17 +254,18 @@ function EnvironmentStatus({ offline }: { offline: boolean }) {
   )
 }
 
-function UserRow() {
+function UserRow({ persona }: { persona: ProtoState["persona"] }) {
+  const who = PERSONAS[persona]
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton size="lg">
           <Avatar className="size-8">
-            <AvatarFallback>CA</AvatarFallback>
+            <AvatarFallback>{who.name.slice(0, 2).toUpperCase()}</AvatarFallback>
           </Avatar>
           <span className="grid min-w-0 flex-1 text-left leading-tight">
-            <span className="truncate text-sm font-medium">Carlos</span>
-            <span className="text-muted-foreground truncate text-xs">Gestor · Ventanilla y Marea</span>
+            <span className="truncate text-sm font-medium">{who.name}</span>
+            <span className="text-muted-foreground truncate text-xs">{who.rol}</span>
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -273,14 +275,15 @@ function UserRow() {
 
 function AppSidebar({ s, set }: { s: ProtoState; set: (p: Partial<ProtoState>) => void }) {
   const onView = (view: ViewId) => set({ view })
-  const projects = (Object.keys(PROJECTS) as ProjectId[]).filter((id) => s.project === "todos" || s.project === id)
+  const acceso = PERSONAS[s.persona].acceso
+  const projects = (Object.keys(PROJECTS) as ProjectId[]).filter((id) => acceso.includes(id) && (s.project === "todos" || s.project === id))
   return (
     <Sidebar variant="floating" collapsible="icon">
       {/* Cabecera arrastrable; en macOS deja libre el hueco de los semáforos */}
       <SidebarHeader className={cn("esf-drag gap-1", platform === "darwin" && "pt-9")}>
         <SidebarMenu>
           <SidebarMenuItem>
-            <ProjectSwitcher project={s.project} onProject={(project) => set({ project })} />
+            <ProjectSwitcher project={s.project} onProject={(project) => set({ project })} acceso={acceso} />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
@@ -317,7 +320,7 @@ function AppSidebar({ s, set }: { s: ProtoState; set: (p: Partial<ProtoState>) =
       </SidebarContent>
       <SidebarFooter className="gap-1">
         <EnvironmentStatus offline={s.state === "desconectado"} />
-        <UserRow />
+        <UserRow persona={s.persona} />
       </SidebarFooter>
     </Sidebar>
   )

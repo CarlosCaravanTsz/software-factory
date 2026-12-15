@@ -31,6 +31,10 @@ export type ProtoState = {
   project: ProjectFilter
   opaque: boolean
   capture: boolean
+  // Cartera (ticket de planificación de la cartera)
+  variant: "A" | "B" | "C"
+  persona: "carlos" | "lucia"
+  alcance: "abierto" | "periodo-actual" | "mes-calendario"
 }
 
 const DEFAULTS: ProtoState = {
@@ -41,6 +45,9 @@ const DEFAULTS: ProtoState = {
   project: "todos",
   opaque: false,
   capture: false,
+  variant: "A",
+  persona: "carlos",
+  alcance: "abierto",
 }
 
 function read(): ProtoState {
@@ -53,6 +60,9 @@ function read(): ProtoState {
     project: (p.get("project") as ProjectFilter) || DEFAULTS.project,
     opaque: p.get("opaque") === "1",
     capture: p.get("capture") === "1",
+    variant: (p.get("variant") as ProtoState["variant"]) || DEFAULTS.variant,
+    persona: (p.get("persona") as ProtoState["persona"]) || DEFAULTS.persona,
+    alcance: (p.get("alcance") as ProtoState["alcance"]) || DEFAULTS.alcance,
   }
 }
 
@@ -76,6 +86,11 @@ export function useProtoState() {
       if (next.project !== "todos") p.set("project", next.project)
       if (next.opaque) p.set("opaque", "1")
       if (next.capture) p.set("capture", "1")
+      if (next.view === "cartera") {
+        p.set("variant", next.variant)
+        if (next.persona !== "carlos") p.set("persona", next.persona)
+        if (next.alcance !== "abierto") p.set("alcance", next.alcance)
+      }
       window.history.replaceState(null, "", `?${p.toString()}`)
       return next
     })
