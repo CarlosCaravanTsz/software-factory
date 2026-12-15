@@ -333,7 +333,17 @@ Medio que compila las Wikis y responde a las Consultas de conocimiento sin modif
 
 **Workflow**
 
-Proceso versionado que define las etapas de un trabajo, sus transiciones válidas y las condiciones para avanzar.
+Organization Resource que define las etapas de un trabajo, sus transiciones válidas, las condiciones para avanzar y las Capas de verificación que exige. Cada Work Item queda fijado a una versión al salir del triage, y sus Tasks la heredan.
+
+**Ajustes del Project**
+
+Valores versionados que un Project fija dentro de los límites que declara su Workflow, como Comprobaciones optativas, modelos o tiempos. Se fijan en cada Work Item junto con la versión del Workflow.
+_Evitar_ «Workflow del Project» o «copia del Workflow».
+
+**Configuración de Run**
+
+Harness, modelo y esfuerzo que el Workflow asigna a una Especialidad para un Alcance.
+_Evitar_ «perfil de ejecución», porque Perfil es otro concepto.
 
 **Orchestrator**
 
@@ -475,9 +485,13 @@ _Evitar_ «prueba», que se confunde con *test*.
 Revisión que hace un Run distinto del que produjo el cambio, en otra etapa, con contexto nuevo y otro modelo. Puede hacerla la misma Bot Persona, pero nunca la persona que implementó el cambio.
 _Evitar_ «auto-revisión» para referirse a otro Run de la misma Bot Persona.
 
+**Capa de verificación**
+
+Control implementado como código con un formato común, como una verificación formal o reglas de dependencias, que el Workflow activa por versión y condición. Declara dónde se ejecuta: en un hook de git, dentro del Run o en la CI.
+
 **Comprobación**
 
-Control automático que exige el Workflow del Project y que corre en la CI de GitHub sobre un commit. Es obligatoria, condicional (cuando se cumple una regla declarada) u optativa (cuando la pide la Spec o una persona Gestor).
+Ejecución de una Capa de verificación sobre un commit. Es obligatoria, condicional (cuando se cumple una regla declarada) u optativa (cuando la pide la Spec o una persona Gestor). Solo cuenta como Evidencia la reproducible sobre el SHA, en la CI o en el Run del Verifier.
 _Evitar_ «check» en textos para personas.
 
 **Consejo de revisión**
