@@ -178,7 +178,7 @@ _Evitar_ «Thread de la Task» para referirse al hilo del motor.
 
 **Encargo**
 
-Contexto congelado con el que empieza el Execution Thread de un Run: la Task con sus Criterios de aceptación, la Spec, los resultados de etapas anteriores y lo que debe devolver. Coincide con lo que refleja el issue y con lo autorizado. En el Refinamiento reúne el destino, las decisiones vigentes, la pregunta en curso y lo que la persona ya respondió.
+Contexto congelado con el que empieza el Execution Thread de un Run: la Task con sus Criterios de aceptación, la Spec, los resultados de etapas anteriores, las versiones del contexto y del conocimiento que recibe, y lo que debe devolver. Coincide con lo que refleja el issue y con lo autorizado. En el Refinamiento reúne el destino, las decisiones vigentes, la pregunta en curso y lo que la persona ya respondió.
 
 **Motor de ejecución**
 
@@ -276,6 +276,58 @@ _Evitar_ «drift» en textos para personas.
 
 Archivo de GitHub Actions que se distribuye a los repositorios como Organization Resource. No es un Workflow de la fábrica.
 _Evitar_ «Workflow» a secas para referirse a él.
+
+## Conocimiento
+
+**Contexto del Repository**
+
+Documentos de contexto que viven en un Repository, como AGENTS.md, DESIGN.md, los ADRs y el glosario. Su original es la rama main: lo que se edita en la fábrica es un borrador que solo llega a main mediante un PR.
+
+**Contexto del Cliente**
+
+Documento único y versionado que describe el negocio, los usuarios y las restricciones de un Cliente. Vive en la fábrica, no en los repositorios, y lo leen quienes tienen acceso a algún Project de ese Cliente.
+
+**Conocimiento del Project**
+
+Notas, Pasajes, decisiones y Wiki de un Project. Solo lo ven y lo usan quienes tienen acceso a ese Project.
+
+**Conocimiento de la Organization**
+
+Reglas globales y lecciones reutilizables, con su Wiki, que pueden consultar todos los Members. Solo crece por Promoción.
+
+**Fuente de conocimiento**
+
+Material inmutable y fechado del que se deriva una Wiki, como una Nota publicada, un Pasaje, una decisión o un documento de contexto en un commit concreto. Una versión nueva sustituye a la anterior, que se conserva.
+_Evitar_ «Fuente» a secas, que es la instancia de una Vía de entrada.
+
+**Wiki**
+
+Conjunto de páginas que un agente compila a partir de las Fuentes de conocimiento de un ámbito y que citan cada afirmación. La verdad está en las Fuentes: una página sin Fuentes vigentes se retira.
+_Evitar_ «base de conocimiento» como sinónimo.
+
+**Vigencia**
+
+Estado de una Fuente de conocimiento o de una página: Vigente, Sustituida o Retirada.
+
+**Promoción**
+
+Paso de una lección de un Project al Conocimiento de la Organization. La decide el Superadmin y crea una Fuente nueva, redactada sin contenido del Project. Su procedencia solo la ven quienes tienen acceso al Project de origen.
+
+**Excepción de contexto**
+
+Regla de un ámbito más específico que contradice otra de uno más general, cita la regla que sustituye y da su motivo. Sin esa cita, la contradicción es un conflicto, no una excepción. Ninguna invariante de la fábrica la admite.
+
+**Nota**
+
+Texto que escribe un Member, por ejemplo durante una Reunión. Una Nota privada solo la ve su autor y nunca llega a un agente. Al publicarla en el Project se convierte en una Fuente de conocimiento.
+
+**Consulta de conocimiento**
+
+Pregunta a la Wiki que se responde con citas, limitada al Project desde el que se hace, a su Cliente y a la Organization. Las que hace un Run quedan registradas en él con las versiones devueltas.
+
+**Motor de conocimiento**
+
+Medio que compila las Wikis y responde a las Consultas de conocimiento sin modificar ningún Repository: un servicio de la fábrica o T3 Code en un Entorno de ejecución dedicado a un solo Project. Compilar no es un Work Item ni un Run.
 
 ## Coordinación
 
