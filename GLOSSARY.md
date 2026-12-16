@@ -150,6 +150,21 @@ _Evitar_ «Devolución», que juzga un cambio frente a la Spec, no la Spec misma
 
 Etapa de un Work Item que deja cada Task lista para autorizar, con sus Criterios de aceptación, dependencias, Especialidad y modelo. Sigue al triage en la Ruta directa y al Refinamiento en las demás.
 
+**Periodo**
+
+Intervalo de fechas en el que un Project compromete Tasks: un sprint de duración fija o un mes natural, según su configuración. Cada Task pertenece a un Periodo o al backlog, y sus Runs y su costo cuentan en el Periodo en que empezaron.
+_Evitar_ confundir asignar una Task a un Periodo con la Planificación, que la deja lista para autorizar.
+
+**Fecha objetivo**
+
+Fecha en la que debe estar terminado un Work Item. Un Work Item no pertenece a ningún Periodo; su Fecha objetivo sirve para calcular su salud y aparece como hito en el Gantt.
+_Evitar_ «deadline» y dar fechas de inicio y fin a mano a cada Task.
+
+**Arrastre**
+
+Paso de una Task no verificada al cierre de un Periodo al siguiente, decidido por un Gestor desde la Cola de atención. En las estadísticas del Periodo original la Task cuenta como arrastrada; solo se completa en el nuevo.
+_Evitar_ «carry-over», y pensar que el Arrastre ocurre de forma automática.
+
 **Criterio de aceptación**
 
 Condición comprobable que debe cumplir el resultado de una Task. Sin ellos no puede autorizarse; en un Bug, el primero es una prueba que reproduce el fallo.
@@ -362,7 +377,7 @@ _Evitar_ «autonomía» para referirse a una decisión concreta.
 
 **Política de delegación**
 
-Reglas versionadas de un Project que indican qué decisiones puede tomar el Orchestrator sin instrucción expresa.
+Reglas versionadas de un Project que indican qué decisiones puede tomar el Orchestrator sin instrucción expresa. Solo cubren el merge o un Despliegue cuando los nombran para una clase de cambios declarada.
 
 **Especialidad**
 
@@ -524,3 +539,20 @@ _Evitar_ «rechazo» para el estado de la Task.
 **Aceptación**
 
 Decisión de que el resultado de una Task es válido en un commit concreto, tomada por una persona o por el Orchestrator con Autoridad delegada. Se registra para cada Task verificada al aprobar los PR de su Work Item, uno por Repository, en una sola decisión. Deja de valer si cambia el commit actual de cualquiera de esos PR antes de integrarlos todos. No implica merge ni despliegue.
+
+## Entrega
+
+**Merge externo**
+
+Integración en la rama principal de un Repository que la fábrica no hizo con Autoridad registrada. Va a la Cola de atención y su commit no se despliega sin decisión.
+_Evitar_ confundirlo con un Commit externo, que llega al PR antes del merge.
+
+**Entorno de despliegue**
+
+Destino declarado de un Repository, como staging o producción, al que se despliega un commit de su rama principal.
+_Evitar_ «entorno» a secas, y confundirlo con un Entorno de ejecución.
+
+**Despliegue**
+
+Ejecución de un Workflow de Actions de despliegue sobre un commit de la rama principal en un Entorno de despliegue, con su comprobación posterior. Pertenece al Repository, no a una Task, y puede llevar varios Work Items.
+_Evitar_ «release» y decir que un Work Item está «en producción» por estar integrado.
