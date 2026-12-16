@@ -1,0 +1,31 @@
+{
+  "name": "zero-lecturas",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "npm run web && node arrancar.ts",
+    "comprobar": "node --no-warnings comprobar.ts",
+    "operar": "node --no-warnings operar.ts",
+    "web": "mkdir -p dist && cp web/index.html web/manifest.json dist/ && bun build web/cliente.ts --outdir dist --target browser --format esm",
+    "navegador": "node --no-warnings navegador.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@rocicorp/zero": "^1.13.0",
+    "embedded-postgres": "^17.12.0-beta.19",
+    "pg": "^8.23.1"
+  },
+  "allowScripts": {
+    "@rocicorp/zero-sqlite3@1.2.0": true,
+    "protobufjs@7.6.6": true,
+    "@embedded-postgres/linux-x64@17.12.0-beta.19": true
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}
