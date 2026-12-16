@@ -86,8 +86,8 @@ export function useProtoState() {
       if (next.project !== "todos") p.set("project", next.project)
       if (next.opaque) p.set("opaque", "1")
       if (next.capture) p.set("capture", "1")
+      if (next.view === "cartera" || next.view === "workflows") p.set("variant", next.variant)
       if (next.view === "cartera") {
-        p.set("variant", next.variant)
         if (next.persona !== "carlos") p.set("persona", next.persona)
         if (next.alcance !== "abierto") p.set("alcance", next.alcance)
       }

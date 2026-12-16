@@ -12,6 +12,7 @@ import { Shell } from "./prototype/shell"
 import { BoardMain, ThreadPanel } from "./prototype/views/board"
 import { CatalogView, ProMissing } from "./prototype/views/catalog"
 import { CarteraSwitcher, CarteraView } from "./prototype/cartera"
+import { WorkflowView } from "./prototype/workflow"
 
 // La vista Kanban deriva del bloque Pro @reui/kanban-board-2: vive en src/prototype/pro/
 // (fuera del repositorio público). Si falta, se muestra un aviso en su lugar.
@@ -30,7 +31,7 @@ export function App() {
     window.esf?.setTheme(s.theme)
   }, [s.theme, s.dir, s.opaque])
 
-  const key = s.view === "cartera" ? "cartera" : `${s.view}-${s.state}-${s.project}`
+  const key = s.view === "cartera" || s.view === "workflows" ? s.view : `${s.view}-${s.state}-${s.project}`
   let main = <CatalogView view={s.view} />
   let panel: React.ReactNode = undefined
   let panelTitle: string | undefined
@@ -47,6 +48,8 @@ export function App() {
     main = <ProMissing />
   } else if (s.view === "cartera") {
     main = <CarteraView s={s} set={set} />
+  } else if (s.view === "workflows") {
+    main = <WorkflowView s={s} set={set} />
   }
 
   return (
