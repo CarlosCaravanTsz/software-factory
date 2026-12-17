@@ -26,7 +26,7 @@ npm run web      # o npm run esf en un equipo con escritorio
 | **B · Lienzo e inspector** (elegida) | Tipo IDE: esquema a la izquierda, grafo editable en el centro e inspector a la derecha | Sobre un Borrador, el grafo se edita: trazar una transición arrastrando de una etapa a otra, quitarla con Supr, añadir una etapa del catálogo a la Ruta o quitarla, mover los nodos. Al elegir una etapa o una transición, el inspector la edita | Panel inferior con pestañas: Problemas, Simulación (pinta el recorrido sobre el grafo), Cambios, Versiones, Projects y Registro |
 | **C · Ciclo de la versión** | Versiones en una línea de tiempo a la izquierda y pasos Editar → Validar → Simular → Publicar → Adoptar → Migrar | Matriz de etapas por Ruta con casillas, una fila desplegable por etapa y las reglas escritas como frases | Un paso del ciclo cada una. En Validar se ven los grafos de las tres Rutas |
 
-## Decisión del operador (en curso)
+## Decisión del operador
 
 - **Variante base: B · Lienzo e inspector, con el estilo B · Glass sutil.**
 - **El grafo del centro es editable.** Esto sustituye el «grafo de solo lectura» que fijó la decisión del modelo del Workflow. Lo que se mantiene:
@@ -38,6 +38,9 @@ npm run web      # o npm run esf en un equipo con escritorio
   - Al elegir una arista, el inspector muestra su resultado, la condición de Alcance, el máximo de devoluciones y el botón para quitarla.
   - «Añadir etapa» trae una etapa del catálogo cerrado a la Ruta, en su sitio del catálogo. Supr la quita de la Ruta. Triage, Cierre y Cancelación no se pueden quitar.
 - **Nueva comprobación de la validación:** una etapa que está en una Ruta pero a la que no llega ninguna transición de esa Ruta es un error. Con el grafo editable es el fallo típico: añadir una etapa y no trazarle entrada.
+- **Adopción, Ajustes del Project y «Migrar a vN»:** se quedan en la pestaña Projects del panel inferior de Workflows, junto con los Asuntos «Nueva versión disponible» y los Work Items fijados en cada versión.
+- **Simulación:** por ahora basta con elegir la Ruta, el Alcance y el resultado de cada etapa (aprobado o devuelto). Los demás predicados (rutas de archivos, Urgencia, etiquetas) quedan para más adelante.
+- **Capa obligatoria que solo corre en un hook:** se queda como un aviso permanente en Problemas que no bloquea publicar ni pide confirmación.
 
 ## Datos del escenario
 
