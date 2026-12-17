@@ -27,7 +27,7 @@ export function WorkflowView({ s, set }: { s: ProtoState; set: (p: Partial<Proto
   const [persona, setPersona] = useState<PersonaId>("carlos")
   const acceso = PERSONAS[persona].acceso
   const project = s.project !== "todos" && !acceso.includes(s.project) ? "todos" : s.project
-  const ctx: Ctx = { api, persona, project }
+  const ctx: Ctx = { api, persona, project, tema: s.theme }
   const v = VARIANTS.find((x) => x.id === s.variant) ?? VARIANTS[0]
 
   return (

@@ -196,6 +196,47 @@ export function borradorV2(): Version {
   return v
 }
 
+// ── Edición desde el grafo ──
+// Plantilla de una etapa del catálogo cuando el Superadmin la añade a una Ruta: la última
+// configuración conocida de esa etapa, o una vacía que la validación señalará.
+export function plantillaEtapa(id: EtapaId): Etapa {
+  const conocida = V1.etapas[id] ?? borradorV2().etapas[id]
+  return conocida ? clone(conocida) : { id, cubre: "agente", capas: [] }
+}
+
+export function nuevaTransicionId(v: Version) {
+  return `t${Math.max(0, ...v.transiciones.map((t) => Number(t.id.slice(1)) || 0)) + 1}`
+}
+
+// Añadir una etapa a la Ruta la coloca en su sitio del catálogo; las transiciones las traza el Superadmin.
+export function añadirEtapa(v: Version, ruta: RutaId, id: EtapaId) {
+  const orden = v.rutas[ruta]
+  if (orden.includes(id)) return
+  const cat = Object.keys(CATALOGO) as EtapaId[]
+  const i = orden.findIndex((e) => cat.indexOf(e) > cat.indexOf(id))
+  orden.splice(i < 0 ? orden.length : i, 0, id)
+  if (!v.etapas[id]) v.etapas[id] = plantillaEtapa(id)
+}
+
+// Quitar una etapa de la Ruta; si ninguna otra Ruta la usa, se borran su configuración y sus transiciones.
+export function quitarEtapa(v: Version, ruta: RutaId, id: EtapaId) {
+  v.rutas[ruta] = v.rutas[ruta].filter((e) => e !== id)
+  if (Object.values(v.rutas).some((o) => o.includes(id))) return
+  delete v.etapas[id]
+  v.transiciones = v.transiciones.filter((t) => t.de !== id && t.a !== id)
+}
+
+// Conectar dos etapas en el grafo: hacia atrás en la Ruta es una devolución con contador.
+export function conectar(v: Version, ruta: RutaId, de: EtapaId, a: EtapaId): Transicion | undefined {
+  const orden = v.rutas[ruta]
+  const atras = a !== "cancelacion" && orden.indexOf(a) >= 0 && orden.indexOf(a) < orden.indexOf(de)
+  const resultado: Transicion["resultado"] = a === "cancelacion" ? "siempre" : atras ? "devuelto" : "aprobado"
+  if (v.transiciones.some((t) => t.de === de && t.a === a && t.resultado === resultado)) return
+  const t: Transicion = { id: nuevaTransicionId(v), de, a, resultado, ...(atras ? { contador: 2 } : {}) }
+  v.transiciones.push(t)
+  return t
+}
+
 // ── Validación ──
 export type Problema = { nivel: "error" | "aviso"; texto: string; etapa?: EtapaId; transicion?: string }
 
@@ -216,6 +257,24 @@ export function validar(v: Version): Problema[] {
   }
   for (const e of usadas) {
     if (!alc.has(e) && e !== "cancelacion") out.push({ nivel: "error", etapa: e, texto: `«${CATALOGO[e].nombre}» es inalcanzable: ninguna transición llega a ella.` })
+  }
+  // Alcanzables dentro de cada Ruta: solo cuentan sus etapas y las transiciones que valen para ella.
+  // Con el grafo editable es el error típico: añadir una etapa a una Ruta y no trazarle entrada.
+  for (const r of RUTAS) {
+    const en = new Set<EtapaId>([...v.rutas[r.id], "cancelacion"])
+    const vale = (t: Transicion) => en.has(t.de) && en.has(t.a) && (!t.cond?.rutas || t.cond.rutas.includes(r.label))
+    const ra = new Set<EtapaId>(["triage"])
+    let mas = true
+    while (mas) {
+      mas = false
+      for (const t of v.transiciones)
+        if (vale(t) && ra.has(t.de) && !ra.has(t.a)) {
+          ra.add(t.a)
+          mas = true
+        }
+    }
+    for (const e of v.rutas[r.id])
+      if (alc.has(e) && !ra.has(e)) out.push({ nivel: "error", etapa: e, texto: `«${CATALOGO[e].nombre}» es inalcanzable en la Ruta ${r.label}: ninguna transición de esa Ruta llega a ella.` })
   }
   // Rutas sin salida: etapas no finales que no llegan a Cierre ni a Cancelación
   const llega = new Set<EtapaId>(["cierre", "cancelacion"])

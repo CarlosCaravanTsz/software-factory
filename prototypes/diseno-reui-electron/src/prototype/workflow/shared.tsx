@@ -38,10 +38,14 @@ import {
   PERSONAS,
   PROJECT_NOMBRE,
   RUTAS,
+  añadirEtapa,
   capasAplicables,
+  conectar,
   configEfectiva,
   diff,
   impacto,
+  nuevaTransicionId,
+  quitarEtapa,
   simular,
   transicionTexto,
   validar,
@@ -60,7 +64,7 @@ import {
   type WorkflowApi,
 } from "./model"
 
-export type Ctx = { api: WorkflowApi; persona: PersonaId; project: ProjectId | "todos" }
+export type Ctx = { api: WorkflowApi; persona: PersonaId; project: ProjectId | "todos"; tema?: "light" | "dark" }
 
 export const cfgTxt = (c?: ConfigRun) => (c ? `${c.harness} · ${c.modelo} · ${c.esfuerzo}` : "—")
 
@@ -465,14 +469,16 @@ function FilaTransicion({ t, ed, nueva, ctx, onSel }: { t: Transicion; ed: boole
   )
 }
 
-// ── Grafo de solo lectura ──
-type NodeData = { label: string; e?: Etapa; cambio?: string; error?: boolean; sel?: boolean; paso?: number; vertical?: boolean }
+// ── Grafo: de solo lectura, o editable sobre un Borrador (Superadmin) ──
+type NodeData = { label: string; e?: Etapa; cambio?: string; error?: boolean; sel?: boolean; paso?: number; vertical?: boolean; ed?: boolean }
 
 function NodoEtapa({ data }: NodeProps<Node<NodeData>>) {
+  const punto = data.ed ? "!size-2.5 !border-2 !border-background !bg-primary" : "!size-1.5 !border-0 !bg-muted-foreground/50"
   return (
     <div
       className={cn(
         "bg-card text-card-foreground flex min-w-36 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs shadow-xs",
+        data.ed && "cursor-grab active:cursor-grabbing",
         data.cambio === "añadida" && "border-success ring-success/30 ring-2",
         data.cambio === "cambiada" && "border-info ring-info/20 ring-2",
         data.error && "border-destructive ring-destructive/30 ring-2",
@@ -480,7 +486,7 @@ function NodoEtapa({ data }: NodeProps<Node<NodeData>>) {
         data.paso === 0 && "opacity-40"
       )}
     >
-      <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className="!size-1.5 !border-0 !bg-muted-foreground/50" />
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className={punto} />
       <Handle type="target" id="t" position={data.vertical ? Position.Left : Position.Top} className="!size-1.5 !border-0 !bg-transparent" />
       <CubreIcon e={data.e} className="text-muted-foreground" />
       <div className="flex min-w-0 flex-col">
@@ -497,12 +503,13 @@ function NodoEtapa({ data }: NodeProps<Node<NodeData>>) {
           {data.paso}
         </Badge>
       ) : null}
-      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="!size-1.5 !border-0 !bg-muted-foreground/50" />
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className={punto} />
       <Handle type="source" id="b" position={data.vertical ? Position.Left : Position.Bottom} className="!size-1.5 !border-0 !bg-transparent" />
     </div>
   )
 }
 const nodeTypes = { etapa: NodoEtapa }
+const FIJAS: EtapaId[] = ["triage", "cierre", "cancelacion"]
 
 export function Grafo({
   ctx,
@@ -510,89 +517,304 @@ export function Grafo({
   ruta,
   sel,
   onSel,
+  selTrans,
+  onSelTrans,
   recorrido,
   className,
   vertical = false,
+  editar = false,
 }: {
   ctx: Ctx
   v: Version
   ruta: RutaId
   sel?: EtapaId
   onSel?: (e: EtapaId) => void
+  selTrans?: string
+  onSelTrans?: (id?: string) => void
   recorrido?: EtapaId[]
   className?: string
   vertical?: boolean
+  editar?: boolean
 }) {
+  const ed = editar && editable(v, ctx.persona) && !recorrido
+  // Posiciones movidas a mano: son de la vista, no del Workflow, y no entran en la versión.
+  const [movidas, setMovidas] = useState<Record<string, { x: number; y: number }>>({})
+  const clave = (id: string) => `${v.n}:${ruta}:${vertical ? "v" : "h"}:${id}`
   const ch = cambiosDe(ctx.api, v)
   const ps = validar(v)
-  const { nodes, edges } = (() => {
-    const orden = v.rutas[ruta]
-    const pos: Partial<Record<EtapaId, { x: number; y: number }>> = {}
-    let col = 0
-    for (const id of orden) {
-      if (id === "consejo" && orden.includes("revision")) pos[id] = vertical ? { x: 230, y: pos.revision!.y } : { x: pos.revision!.x, y: 110 }
-      else pos[id] = vertical ? { x: 0, y: col++ * 72 } : { x: col++ * 200, y: 0 }
-    }
-    pos.cancelacion = vertical ? { x: 230, y: 0 } : { x: 200, y: -110 }
-    const ids = [...orden, "cancelacion" as EtapaId]
-    const nodes: Node<NodeData>[] = ids.map((id) => ({
-      id,
-      type: "etapa",
-      position: pos[id]!,
-      data: {
-        label: CATALOGO[id].nombre,
-        e: v.etapas[id],
-        cambio: ch.etapas.has(id) ? ch.cambios.find((c) => c.etapa === id)?.tipo : undefined,
-        error: ps.some((p) => p.etapa === id && p.nivel === "error"),
-        sel: sel === id,
-        paso: recorrido ? (recorrido.includes(id) ? recorrido.indexOf(id) + 1 : 0) : undefined,
-        vertical,
-      },
-    }))
-    const rutaLabel = RUTAS.find((r) => r.id === ruta)!.label
-    const edges: Edge[] = v.transiciones
-      .filter((t) => ids.includes(t.de) && ids.includes(t.a) && (!t.cond?.rutas || t.cond.rutas.includes(rutaLabel)))
-      .map((t) => {
-        const back = t.resultado === "devuelto" && t.a !== "cancelacion"
-        const nueva = ch.trans.has(t.id)
-        return {
-          id: t.id,
-          source: t.de,
-          target: t.a,
-          sourceHandle: back || (vertical && t.a === "cancelacion") ? "b" : undefined,
-          targetHandle: back ? "t" : undefined,
-          type: "smoothstep",
-          label: t.cond?.alcance ? t.cond.alcance.join(" · ") : t.contador ? `devuelto · máx. ${t.contador}` : undefined,
-          labelStyle: { fontSize: 10 },
-          animated: back,
-          markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
-          style: {
-            strokeDasharray: back ? "4 3" : undefined,
-            stroke: nueva ? "var(--color-success, #16a34a)" : back ? "var(--color-warning, #d97706)" : undefined,
-            strokeWidth: nueva ? 2 : 1.25,
-          },
-        } satisfies Edge
-      })
-    return { nodes, edges }
-  })()
+  const orden = v.rutas[ruta]
+  const pos: Partial<Record<EtapaId, { x: number; y: number }>> = {}
+  let col = 0
+  for (const id of orden) {
+    if (id === "consejo" && orden.includes("revision")) pos[id] = vertical ? { x: 230, y: pos.revision!.y } : { x: pos.revision!.x, y: 110 }
+    else pos[id] = vertical ? { x: 0, y: col++ * 72 } : { x: col++ * 200, y: 0 }
+  }
+  pos.cancelacion = vertical ? { x: 230, y: 0 } : { x: 200, y: -110 }
+  const ids = [...orden, "cancelacion" as EtapaId]
+  const nodes: Node<NodeData>[] = ids.map((id) => ({
+    id,
+    type: "etapa",
+    position: movidas[clave(id)] ?? pos[id]!,
+    selected: sel === id && !selTrans,
+    deletable: ed && !FIJAS.includes(id),
+    data: {
+      label: CATALOGO[id].nombre,
+      e: v.etapas[id],
+      cambio: ch.etapas.has(id) ? ch.cambios.find((c) => c.etapa === id)?.tipo : undefined,
+      error: ps.some((p) => p.etapa === id && p.nivel === "error"),
+      sel: sel === id && !selTrans,
+      paso: recorrido ? (recorrido.includes(id) ? recorrido.indexOf(id) + 1 : 0) : undefined,
+      vertical,
+      ed,
+    },
+  }))
+  const rutaLabel = RUTAS.find((r) => r.id === ruta)!.label
+  const edges: Edge[] = v.transiciones
+    .filter((t) => ids.includes(t.de) && ids.includes(t.a) && (!t.cond?.rutas || t.cond.rutas.includes(rutaLabel)))
+    .map((t) => {
+      const back = t.resultado === "devuelto" && t.a !== "cancelacion"
+      const nueva = ch.trans.has(t.id)
+      const elegida = selTrans === t.id
+      const err = ps.some((p) => p.transicion === t.id && p.nivel === "error")
+      return {
+        id: t.id,
+        source: t.de,
+        target: t.a,
+        sourceHandle: back || (vertical && t.a === "cancelacion") ? "b" : undefined,
+        targetHandle: back ? "t" : undefined,
+        type: "smoothstep",
+        selected: elegida,
+        deletable: ed,
+        label: t.cond?.alcance ? t.cond.alcance.join(" · ") : t.contador ? `devuelto · máx. ${t.contador}` : undefined,
+        labelStyle: { fontSize: 10, fill: "var(--muted-foreground)" },
+        labelShowBg: true,
+        labelBgPadding: [4, 2],
+        labelBgBorderRadius: 4,
+        labelBgStyle: { fill: "var(--background)", fillOpacity: 0.9 },
+        animated: back,
+        markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
+        style: {
+          strokeDasharray: back ? "4 3" : undefined,
+          stroke: elegida
+            ? "var(--color-primary, #2563eb)"
+            : err
+              ? "var(--color-destructive, #dc2626)"
+              : nueva
+                ? "var(--color-success, #16a34a)"
+                : back
+                  ? "var(--color-warning, #d97706)"
+                  : undefined,
+          strokeWidth: elegida ? 2.5 : nueva ? 2 : 1.25,
+        },
+      } satisfies Edge
+    })
+
+  const faltan = (Object.keys(CATALOGO) as EtapaId[]).filter((id) => !orden.includes(id) && id !== "cancelacion")
+  const edita = ctx.api.editarBorrador
   return (
-    <div className={cn("bg-muted/30 h-full min-h-72 w-full", className)}>
+    <div className={cn("bg-muted/30 relative h-full min-h-72 w-full", className)}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        edgesFocusable={false}
+        colorMode={ctx.tema ?? "light"}
+        nodesDraggable
+        nodesConnectable={ed}
+        elementsSelectable
+        edgesFocusable={ed}
+        deleteKeyCode={ed ? ["Backspace", "Delete"] : null}
         fitView
         fitViewOptions={{ padding: 0.15 }}
-        onNodeClick={(_, n) => onSel?.(n.id as EtapaId)}
+        onNodesChange={(cs) => {
+          const m: Record<string, { x: number; y: number }> = {}
+          for (const c of cs) if (c.type === "position" && c.position) m[clave(c.id)] = c.position
+          if (Object.keys(m).length) setMovidas((x) => ({ ...x, ...m }))
+        }}
+        onNodeClick={(_, n) => (onSelTrans?.(undefined), onSel?.(n.id as EtapaId))}
+        onEdgeClick={(_, e) => onSelTrans?.(e.id)}
+        onPaneClick={() => onSelTrans?.(undefined)}
+        isValidConnection={(c) => c.source !== c.target && CATALOGO[c.source as EtapaId].nivel !== "Final"}
+        onConnect={(c) => {
+          const de = c.source as EtapaId
+          const a = c.target as EtapaId
+          // El id que recibirá la transición nueva: se selecciona para editar su condición enseguida.
+          const id = nuevaTransicionId(v)
+          edita((b) => void conectar(b, ruta, de, a), `traza en el grafo ${CATALOGO[de].nombre} → ${CATALOGO[a].nombre}`)
+          onSelTrans?.(id)
+        }}
+        onEdgesDelete={(es) => {
+          const quitar = new Set(es.map((e) => e.id))
+          const txt = v.transiciones.filter((t) => quitar.has(t.id)).map(transicionTexto).join("; ")
+          edita((b) => (b.transiciones = b.transiciones.filter((t) => !quitar.has(t.id))), `quita en el grafo ${txt}`)
+          onSelTrans?.(undefined)
+        }}
+        onNodesDelete={(ns) => {
+          for (const n of ns) edita((b) => quitarEtapa(b, ruta, n.id as EtapaId), `quita ${CATALOGO[n.id as EtapaId].nombre} de la Ruta ${rutaLabel}`)
+        }}
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
       >
         <Background gap={16} size={1} />
         <Controls showInteractive={false} position="bottom-right" />
       </ReactFlow>
+      {ed ? (
+        <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5">
+          <Select
+            value={null}
+            onValueChange={(x) => {
+              if (!x) return
+              const id = x as EtapaId
+              edita((b) => añadirEtapa(b, ruta, id), `añade ${CATALOGO[id].nombre} a la Ruta ${rutaLabel}`)
+              onSelTrans?.(undefined)
+              onSel?.(id)
+            }}
+          >
+            <SelectTrigger size="sm" className="bg-background/80 backdrop-blur" aria-label="Añadir etapa del catálogo">
+              <PlusIcon />
+              <span>Añadir etapa</span>
+            </SelectTrigger>
+            <SelectContent>
+              {faltan.length ? (
+                faltan.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {CATALOGO[id].nombre}
+                  </SelectItem>
+                ))
+              ) : (
+                <SelectItem value="" disabled>
+                  Esta Ruta ya usa todo el catálogo
+                </SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      {ed ? (
+        <div className="text-muted-foreground bg-background/80 absolute bottom-2 left-2 max-w-[calc(100%-6rem)] rounded-lg border px-2 py-1 text-xs backdrop-blur">
+          Arrastra del punto inferior de una etapa a otra para trazar una transición · Supr quita la selección
+        </div>
+      ) : editar && v.estado !== "Borrador" ? (
+        <div className="text-muted-foreground bg-background/80 absolute bottom-2 left-2 rounded-lg border px-2 py-1 text-xs backdrop-blur">
+          v{v.n} {v.estado.toLowerCase()} · inmutable: abre un Borrador para cambiarla
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ── Inspector de una transición elegida en el grafo ──
+export function EditorTransicion({ ctx, v, id, onCerrar }: { ctx: Ctx; v: Version; id: string; onCerrar: () => void }) {
+  const t = v.transiciones.find((x) => x.id === id)
+  if (!t) return null
+  const ed = editable(v, ctx.persona)
+  const nombre = `${CATALOGO[t.de].nombre} → ${CATALOGO[t.a].nombre}`
+  const cambia = (fn: (x: Transicion) => void, texto: string) =>
+    ctx.api.editarBorrador((b) => {
+      const x = b.transiciones.find((y) => y.id === id)
+      if (x) fn(x)
+    }, `${nombre}: ${texto}`)
+  const ch = cambiosDe(ctx.api, v)
+  const problemas = validar(v).filter((p) => p.transicion === id)
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="text-muted-foreground text-xs">Transición {t.id}</div>
+          <div className="truncate font-medium">{nombre}</div>
+        </div>
+        <MarcaCambio on={ch.trans.has(t.id)} tipo={ch.cambios.find((c) => c.transicion === t.id)?.tipo} />
+        <Button size="xs" variant="ghost" className="ms-auto" onClick={onCerrar}>
+          Cerrar
+        </Button>
+      </div>
+      {problemas.map((p, i) => (
+        <Alert key={i} variant={p.nivel === "error" ? "destructive" : "warning"}>
+          <CircleAlertIcon />
+          <AlertDescription>{p.texto}</AlertDescription>
+        </Alert>
+      ))}
+      <Field>
+        <FieldLabel>Resultado que la dispara</FieldLabel>
+        <div className="flex gap-1">
+          {(["aprobado", "devuelto", "siempre"] as const).map((r) => (
+            <Button
+              key={r}
+              size="xs"
+              variant={t.resultado === r ? "default" : "outline"}
+              aria-pressed={t.resultado === r}
+              disabled={!ed}
+              onClick={() => {
+                if (r === t.resultado) return
+                cambia((y) => {
+                  y.resultado = r
+                  if (r === "devuelto" && !y.contador) y.contador = 2
+                  if (r !== "devuelto") delete y.contador
+                }, `resultado ${r}`)
+              }}
+            >
+              {r}
+            </Button>
+          ))}
+        </div>
+      </Field>
+      <Field>
+        <FieldLabel>Condición · Alcance</FieldLabel>
+        <div className="flex flex-wrap gap-1">
+          {ALCANCES.map((a) => {
+            const on = t.cond?.alcance?.includes(a) ?? false
+            return (
+              <button
+                key={a}
+                type="button"
+                disabled={!ed}
+                onClick={() =>
+                  cambia((x) => {
+                    const cur = x.cond?.alcance ?? []
+                    const next = on ? cur.filter((y) => y !== a) : [...cur, a]
+                    x.cond = { ...x.cond, alcance: next.length ? (ALCANCES.filter((y) => next.includes(y)) as Alcance[]) : undefined }
+                  }, `${on ? "sin" : "con"} Alcance ${a}`)
+                }
+              >
+                <Badge variant={on ? "primary-light" : "outline"} size="xs">
+                  {a}
+                </Badge>
+              </button>
+            )
+          })}
+        </div>
+        <FieldDescription>{t.cond?.alcance ? condTxt(t) : "Sin Alcance marcado: se aplica siempre que salga con ese resultado."}</FieldDescription>
+      </Field>
+      {t.resultado === "devuelto" ? (
+        <Field>
+          <FieldLabel>Máximo de devoluciones</FieldLabel>
+          <Input
+            type="number"
+            min={1}
+            max={v.maxCorrecciones}
+            value={t.contador ?? ""}
+            disabled={!ed}
+            className="w-24"
+            onChange={(e) => {
+              const n = Math.max(1, Math.min(v.maxCorrecciones, Number(e.target.value) || 1))
+              cambia((x) => (x.contador = n), `máx. ${n} devoluciones`)
+            }}
+          />
+          <FieldDescription>No puede superar el máximo de correcciones de la fábrica ({v.maxCorrecciones}).</FieldDescription>
+        </Field>
+      ) : null}
+      {ed ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-start"
+          onClick={() => {
+            ctx.api.editarBorrador((b) => (b.transiciones = b.transiciones.filter((x) => x.id !== id)), `quita ${transicionTexto(t)}`)
+            onCerrar()
+          }}
+        >
+          <Trash2Icon /> Quitar transición
+        </Button>
+      ) : null}
     </div>
   )
 }

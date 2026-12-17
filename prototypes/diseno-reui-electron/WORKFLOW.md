@@ -7,7 +7,7 @@ Este prototipo es desechable y responde al ticket «Workflow · ¿Cómo se ven e
 ```bash
 cd prototypes/diseno-reui-electron
 npm run web      # o npm run esf en un equipo con escritorio
-# abrir ?view=workflows&variant=A   (B, C)
+# abrir ?view=workflows&variant=B&dir=glass   (la elegida; A y C quedan como comparación)
 ```
 
 - Para cambiar de variante, usa `[` / `]` o las flechas de la barra negra.
@@ -23,8 +23,21 @@ npm run web      # o npm run esf en un equipo con escritorio
 | | Estructura | Cómo se edita | Dónde están la simulación y las versiones |
 | --- | --- | --- | --- |
 | **A · Pestañas** | Página de configuración. La versión se elige arriba y la validación siempre está visible | Etapas por Ruta y panel de la etapa en pestañas: Transiciones, Grafo, Cambios… | Cada una en su pestaña. Projects reúne la adopción, los Work Items y los Ajustes |
-| **B · Lienzo e inspector** | Tipo IDE: esquema a la izquierda, grafo de solo lectura en el centro e inspector a la derecha | Se elige una etapa en el grafo o en el esquema y se edita en el inspector | Panel inferior con pestañas: Problemas, Simulación (pinta el recorrido sobre el grafo), Cambios, Versiones, Projects y Registro |
+| **B · Lienzo e inspector** (elegida) | Tipo IDE: esquema a la izquierda, grafo editable en el centro e inspector a la derecha | Sobre un Borrador, el grafo se edita: trazar una transición arrastrando de una etapa a otra, quitarla con Supr, añadir una etapa del catálogo a la Ruta o quitarla, mover los nodos. Al elegir una etapa o una transición, el inspector la edita | Panel inferior con pestañas: Problemas, Simulación (pinta el recorrido sobre el grafo), Cambios, Versiones, Projects y Registro |
 | **C · Ciclo de la versión** | Versiones en una línea de tiempo a la izquierda y pasos Editar → Validar → Simular → Publicar → Adoptar → Migrar | Matriz de etapas por Ruta con casillas, una fila desplegable por etapa y las reglas escritas como frases | Un paso del ciclo cada una. En Validar se ven los grafos de las tres Rutas |
+
+## Decisión del operador (en curso)
+
+- **Variante base: B · Lienzo e inspector, con el estilo B · Glass sutil.**
+- **El grafo del centro es editable.** Esto sustituye el «grafo de solo lectura» que fijó la decisión del modelo del Workflow. Lo que se mantiene:
+  - Solo se edita un Borrador y solo lo edita el Superadmin. Una versión Activa o Retirada se ve en el grafo pero no se cambia.
+  - Cada cambio hecho en el grafo pasa por la misma validación, el mismo diff y el mismo registro que los hechos en el inspector.
+  - Las posiciones movidas a mano son de la vista y no entran en la versión.
+- **Cómo se edita en el grafo:**
+  - Arrastrar del punto inferior de una etapa a otra traza una transición. Si va hacia atrás en la Ruta, es una devolución con un máximo de 2. Si va a Cancelación, vale siempre. En cualquier otro caso, la dispara el resultado aprobado. Al trazarla, el inspector la abre para fijar su condición.
+  - Al elegir una arista, el inspector muestra su resultado, la condición de Alcance, el máximo de devoluciones y el botón para quitarla.
+  - «Añadir etapa» trae una etapa del catálogo cerrado a la Ruta, en su sitio del catálogo. Supr la quita de la Ruta. Triage, Cierre y Cancelación no se pueden quitar.
+- **Nueva comprobación de la validación:** una etapa que está en una Ruta pero a la que no llega ninguna transición de esa Ruta es un error. Con el grafo editable es el fallo típico: añadir una etapa y no trazarle entrada.
 
 ## Datos del escenario
 

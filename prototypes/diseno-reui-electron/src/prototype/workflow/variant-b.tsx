@@ -1,6 +1,8 @@
-// PROTOTIPO · Variante B «Lienzo e inspector»: el grafo de solo lectura ocupa el centro como
-// mapa; se edita en el inspector de la derecha. Abajo, un panel tipo IDE con Problemas,
-// Simulación (que pinta el recorrido sobre el grafo), Cambios, Versiones y Projects.
+// PROTOTIPO · Variante B «Lienzo e inspector» (elegida por el operador, con estilo Glass sutil):
+// el grafo del centro es editable sobre un Borrador — trazar y quitar transiciones, añadir y
+// quitar etapas del catálogo, mover nodos — y el inspector de la derecha edita la etapa o la
+// transición elegida. Abajo, un panel tipo IDE con Problemas, Simulación (que pinta el
+// recorrido sobre el grafo), Cambios, Versiones y Projects.
 import { useState } from "react"
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
@@ -15,6 +17,7 @@ import {
   Adopcion,
   AsuntosWorkflow,
   BotonPublicar,
+  EditorTransicion,
   Grafo,
   Historial,
   ListaCambios,
@@ -38,11 +41,13 @@ export function VariantB({ ctx }: { ctx: Ctx }) {
   const v = versionEnFoco(api, ctx.persona, n) ?? versionEnFoco(api, ctx.persona)!
   const [ruta, setRuta] = useState<RutaId>("directa")
   const [sel, setSel] = useState<EtapaId>("consejo")
+  const [selTrans, setSelTrans] = useState<string | undefined>(undefined)
   const [dock, setDock] = useState("problemas")
   const [abierto, setAbierto] = useState(true)
   const [sim, setSim] = useSim()
   const val = resumenValidacion(v)
   const selEtapa = v.etapas[sel] ? sel : v.rutas[ruta][0]
+  const transElegida = selTrans && v.transiciones.some((t) => t.id === selTrans) ? selTrans : undefined
   const lista = [...(api.s.borrador && PERSONAS[ctx.persona].superadmin ? [api.s.borrador] : []), ...[...api.s.versiones].reverse()]
   const p = ctx.project === "todos" ? "VE" : ctx.project
   const recorrido = dock === "simulacion" && abierto ? simular(v, api.s.projects[p].ajustes[0], { ...sim, ruta }).pasos.map((x) => x.etapa) : undefined
@@ -91,13 +96,13 @@ export function VariantB({ ctx }: { ctx: Ctx }) {
       <div className="grid min-h-0 flex-1 grid-cols-[13rem_1fr_24rem]">
         <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto border-e p-2">
           <div className="text-muted-foreground px-2 text-xs font-medium">Etapas · {RUTAS.find((r) => r.id === ruta)!.label}</div>
-          <ListaEtapas ctx={ctx} v={v} ruta={ruta} sel={selEtapa} onSel={setSel} />
+          <ListaEtapas ctx={ctx} v={v} ruta={ruta} sel={selEtapa} onSel={(e) => (setSelTrans(undefined), setSel(e))} />
           <div className="text-muted-foreground mt-2 px-2 text-xs">
             {v.transiciones.length} transiciones · {Object.keys(v.etapas).length} etapas del catálogo
           </div>
         </aside>
         <div className="relative min-h-0">
-          <Grafo ctx={ctx} v={v} ruta={ruta} sel={selEtapa} onSel={setSel} recorrido={recorrido} vertical />
+          <Grafo ctx={ctx} v={v} ruta={ruta} sel={selEtapa} onSel={setSel} selTrans={transElegida} onSelTrans={setSelTrans} recorrido={recorrido} vertical editar />
           {recorrido ? (
             <div className="bg-background/90 absolute top-2 left-2 rounded-lg border px-2 py-1 text-xs">
               Recorrido simulado · {sim.alcance} · los números son el orden de paso
@@ -105,11 +110,17 @@ export function VariantB({ ctx }: { ctx: Ctx }) {
           ) : null}
         </div>
         <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-s p-3">
-          <PanelEtapa key={`${v.n}-${selEtapa}`} ctx={ctx} v={v} id={selEtapa} />
-          <div className="flex flex-col gap-1">
-            <div className="text-muted-foreground text-xs font-medium">Transiciones de {CATALOGO[selEtapa].nombre}</div>
-            <TablaTransiciones ctx={ctx} v={v} filtro={selEtapa} onSel={setSel} />
-          </div>
+          {transElegida ? (
+            <EditorTransicion ctx={ctx} v={v} id={transElegida} onCerrar={() => setSelTrans(undefined)} />
+          ) : (
+            <>
+              <PanelEtapa key={`${v.n}-${selEtapa}`} ctx={ctx} v={v} id={selEtapa} />
+              <div className="flex flex-col gap-1">
+                <div className="text-muted-foreground text-xs font-medium">Transiciones de {CATALOGO[selEtapa].nombre}</div>
+                <TablaTransiciones ctx={ctx} v={v} filtro={selEtapa} onSel={setSel} />
+              </div>
+            </>
+          )}
         </aside>
       </div>
 
